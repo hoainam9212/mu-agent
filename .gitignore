@@ -12,3 +12,4 @@ local.properties
 *.iml
 google-services.json
 android/app/src/test/snapshots/
+.kotlin/
