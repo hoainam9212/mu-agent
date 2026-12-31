@@ -1,6 +1,6 @@
 # Bàn giao giữa các phiên (cập nhật 31/12/2026, đêm)
 
-## Bản 0.2.2: đổi tên, rời, xoá hội (31/12/2026, nhánh `claude/gracious-goodall-q3nog8`, chưa gộp, chưa deploy)
+## Bản 0.2.2: đổi tên, rời, xoá hội (31/12/2026, đã gộp vào nhánh chính, chưa deploy)
 Menu "⋯" ở góc thẻ hội, Android và web cùng chữ, cùng cách xếp.
 
 **Luật**
@@ -16,7 +16,7 @@ Menu "⋯" ở góc thẻ hội, Android và web cùng chữ, cùng cách xếp.
 - `DELETE /v1/groups/{id}/members/me`: như cũ, thêm phần chuyển chủ hội.
 - `GET /v1/groups`: chủ hội có thêm `next_owner` (`null` là rời thì hội bị xoá).
 
-**Thứ tự phát hành:** duyệt chữ → gộp → deploy máy chủ (web ra cùng lúc) → rồi mới ký và phát APK 0.2.2.
+**Thứ tự phát hành:** chữ đã duyệt, nhánh đã gộp → deploy máy chủ (web ra cùng lúc) → rồi mới ký và phát APK 0.2.2.
 
 **Chưa thử:** máy Android thật, iPhone thật, Cloud Run + Supabase thật. Tin hẹn sáng trên Android sau khi rời hội chỉ mới biên dịch, chưa chạy.
 Ảnh: `docs/ui-preview/33`–`39` (Android), `web-quan-ly-hoi*.jpg` (web). Đánh giá trải nghiệm: `docs/DANH-GIA-TRAI-NGHIEM.md`, chờ chủ dự án chọn việc.
