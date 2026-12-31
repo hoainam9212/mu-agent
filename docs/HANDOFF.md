@@ -1,5 +1,26 @@
 # Bàn giao giữa các phiên (cập nhật 31/12/2026, đêm)
 
+## Bản 0.2.2: đổi tên, rời, xoá hội (31/12/2026, nhánh `claude/gracious-goodall-q3nog8`, chưa gộp, chưa deploy)
+Menu "⋯" ở góc thẻ hội, Android và web cùng chữ, cùng cách xếp.
+
+**Luật**
+- Thành viên rời thì muốn vào lại phải xin và được duyệt lại. Người đang chờ thì "Huỷ yêu cầu" (cùng API).
+- Chủ hội rời: người đã duyệt vào sớm nhất lên thay. Không còn ai đã duyệt thì hội bị xoá.
+- Xoá hội là xoá hẳn mọi thứ của hội (không đụng người dùng, trận, câu soạn sẵn). Đổi tên, xoá: chỉ chủ hội. Không báo cho ai.
+- Rời hội thì tin hẹn sáng của hội đó cũng bỏ: web xoá ở máy chủ, Android hỏi lại máy chủ ngay trước khi hiện.
+- Hội không còn mà người khác đang mở hang hoặc bấm thông báo cũ: tự về màn chính, không báo lỗi.
+
+**API** (không đổi cấu trúc database, APK 0.2.1 vẫn dùng được)
+- `PATCH /v1/groups/{id}` `{name}`: 1–60 ký tự sau khi cắt khoảng trắng; `403 not_owner`, `404 group_not_found`, `422` tên sai.
+- `DELETE /v1/groups/{id}`: `403 not_owner`; hội đã xoá thì vẫn trả `ok`, bấm hai lần không sao.
+- `DELETE /v1/groups/{id}/members/me`: như cũ, thêm phần chuyển chủ hội.
+- `GET /v1/groups`: chủ hội có thêm `next_owner` (`null` là rời thì hội bị xoá).
+
+**Thứ tự phát hành:** duyệt chữ → gộp → deploy máy chủ (web ra cùng lúc) → rồi mới ký và phát APK 0.2.2.
+
+**Chưa thử:** máy Android thật, iPhone thật, Cloud Run + Supabase thật. Tin hẹn sáng trên Android sau khi rời hội chỉ mới biên dịch, chưa chạy.
+Ảnh: `docs/ui-preview/33`–`39` (Android), `web-quan-ly-hoi*.jpg` (web). Đánh giá trải nghiệm: `docs/DANH-GIA-TRAI-NGHIEM.md`, chờ chủ dự án chọn việc.
+
 ## Tình trạng
 - App và máy chủ chạy được. Icon mới (người tối cổ nâng cốc "Zô") và icon thông báo đã đồng bộ.
 - Câu chữ thông báo đã được chủ dự án duyệt (commit 8059754, `android/core/.../NotificationCopy.kt`).

@@ -270,8 +270,9 @@ private fun TextDialog(
             )
         },
         confirmButton = {
-            TextButton(enabled = if (code) text.length == 6 else text.isNotBlank() && text.trim() != initial, onClick = { onConfirm(text.trim()) }) {
-                Text(confirm, color = Gold, fontWeight = FontWeight.Bold)
+            val ready = if (code) text.length == 6 else text.isNotBlank() && text.trim() != initial
+            TextButton(enabled = ready, onClick = { onConfirm(text.trim()) }) {
+                Text(confirm, color = if (ready) Gold else Gold.copy(alpha = 0.4f), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Thôi", color = Mute) } },
