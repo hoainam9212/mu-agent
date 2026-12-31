@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -81,7 +80,7 @@ private const val GLOW_X = 0.5f
 private const val GLOW_Y = 0.685f
 private val FloorLit = Color(0xFF221717)
 private val FloorDark = Color(0xFF0E0E15)
-private val FloorDay = Color(0xFF3A2E24)
+private val FloorDay = Color(0xFF3B2A1E)
 
 private const val CAVE_W = 1536f
 private const val CAVE_H = 2752f
@@ -283,24 +282,30 @@ private val EatSprites = intArrayOf(
     R.drawable.caveman_3_eat, R.drawable.caveman_4_eat, R.drawable.caveman_5_eat,
 )
 
-// Ảnh riêng cho từng việc lúc lửa tắt. Việc nào chưa có ảnh thì mượn ảnh ngồi/nhảy và vẽ thêm đồ vật bằng Canvas ([prop]).
-private class ActivityArt(val sprites: IntArray, val prop: Activity? = null)
+private val StretchSprites = intArrayOf(
+    R.drawable.caveman_0_stretch, R.drawable.caveman_1_stretch, R.drawable.caveman_2_stretch,
+    R.drawable.caveman_3_stretch, R.drawable.caveman_4_stretch, R.drawable.caveman_5_stretch,
+)
+private val TabletSprites = intArrayOf(
+    R.drawable.caveman_0_tablet, R.drawable.caveman_1_tablet, R.drawable.caveman_2_tablet,
+    R.drawable.caveman_3_tablet, R.drawable.caveman_4_tablet, R.drawable.caveman_5_tablet,
+)
 
-private val RestArt: Map<Activity, ActivityArt> = mapOf(
-    Activity.SLEEP to ActivityArt(SleepSprites),
-    Activity.SIT to ActivityArt(SitSprites),
-    Activity.STRETCH to ActivityArt(SitSprites),
-    Activity.EAT to ActivityArt(EatSprites),
-    Activity.TABLET to ActivityArt(SitSprites, prop = Activity.TABLET),
-    Activity.BALL to ActivityArt(BallSprites),
+/** Ảnh của từng việc lúc lửa tắt. */
+private val RestArt: Map<Activity, IntArray> = mapOf(
+    Activity.SLEEP to SleepSprites,
+    Activity.STRETCH to StretchSprites,
+    Activity.EAT to EatSprites,
+    Activity.BALL to BallSprites,
+    Activity.TABLET to TabletSprites,
+    Activity.SIT to SitSprites,
 )
 
 fun cavemanVariant(seed: Long): Int = Math.floorMod(seed, SitSprites.size.toLong()).toInt()
 
 /** Kích thước khung vẽ một nhân vật (không kể tên), để đặt chân đúng chỗ trên nền. */
 fun cavemanBox(width: Dp, pose: Pose): Pair<Dp, Dp> =
-    if (pose == Pose.SITTING) (width + 16.dp) to (width * 1.3f)
-    else RestLayout.box(pose, width.value).let { it.w.dp to it.h.dp }
+    RestLayout.box(pose, width.value).let { (if (pose == Pose.LYING) it.w.dp else width + 16.dp) to it.h.dp }
 
 /**
  * Một anh em trong hang: người tối cổ chibi mặc áo đỏ MU, thở nhẹ.
@@ -322,11 +327,10 @@ fun Caveman(
 ) {
     val v = cavemanVariant(seed)
     val asleep = activity == Activity.SLEEP
-    val art = activity?.let(RestArt::getValue)
     val sprite = when {
         cheer -> CheerSprites[v]
         toasting -> ToastSprites[v]
-        art != null -> art.sprites[v]
+        activity != null -> RestArt.getValue(activity)[v]
         else -> SitSprites[v]
     }
     val (boxW, boxH) = cavemanBox(width, activity?.pose ?: Pose.SITTING)
@@ -374,7 +378,6 @@ fun Caveman(
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 },
             )
-            if (art?.prop != null) Canvas(Modifier.matchParentSize()) { drawProp(art.prop, breathe) }
         }
         if (showName) {
             Text(
@@ -382,48 +385,6 @@ fun Caveman(
                 fontWeight = if (me) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-/** Đồ vật vẽ tạm cho việc chưa có ảnh riêng: quả bóng, miếng thịt, phiến đá. [t] 0..1 theo nhịp chuyển động. */
-private fun DrawScope.drawProp(prop: Activity, t: Float) {
-    val line = Stroke(width = size.width * 0.02f)
-    val cx = size.width / 2
-    when (prop) {
-        Activity.BALL -> {
-            val r = size.height * 0.085f
-            val c = Offset(size.width * 0.82f, size.height * (0.9f - 0.22f * t) - r * 0.2f)
-            drawCircle(Color.White, r, c)
-            for (i in 0 until 5) {
-                val a = i * 2 * PI / 5 - PI / 2
-                drawCircle(CaveBlack, r * 0.2f, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (r * 0.78f))
-            }
-            drawCircle(CaveBlack, r * 0.32f, c)
-            drawCircle(CaveBlack, r, c, style = line)
-        }
-        Activity.EAT -> {
-            val c = Offset(cx, size.height * 0.63f - size.height * 0.02f * t)
-            val half = size.height * 0.17f
-            rotate(-18f, pivot = c) {
-                drawLine(CaveBlack, c - Offset(half * 1.45f, 0f), c + Offset(half * 1.45f, 0f), half * 0.5f)
-                drawLine(Color(0xFFF3E6CC), c - Offset(half * 1.4f, 0f), c + Offset(half * 1.4f, 0f), half * 0.32f)
-                val tl = c - Offset(half * 0.95f, half * 0.6f)
-                val meat = Size(half * 1.9f, half * 1.2f)
-                drawOval(Color(0xFF8A4522), tl, meat)
-                drawOval(Color(0xFFB9683A), tl + Offset(half * 0.3f, half * 0.15f), Size(half * 1.0f, half * 0.4f))
-                drawOval(CaveBlack, tl, meat, style = line)
-            }
-        }
-        Activity.TABLET -> {
-            val w = size.height * 0.3f
-            val h = size.height * 0.2f
-            val tl = Offset(cx - w / 2, size.height * 0.66f)
-            val r = CornerRadius(w * 0.16f)
-            drawRoundRect(Color(0xFF8C8479), tl, Size(w, h), r)
-            drawRoundRect(Color(0xFFB4AB9E), tl + Offset(w * 0.1f, h * 0.14f), Size(w * 0.8f, h * 0.6f), CornerRadius(w * 0.1f))
-            drawRoundRect(CaveBlack, tl, Size(w, h), r, style = line)
-        }
-        else -> {}
     }
 }
 

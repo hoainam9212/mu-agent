@@ -36,7 +36,7 @@ object RestLayout {
     /** Khung chiếm chỗ của nhân vật rộng [width] theo dáng. */
     fun box(pose: Pose, width: Float): Box = when (pose) {
         Pose.LYING -> Box(width * 1.8f, width * 0.9f)
-        Pose.SITTING -> Box(width * 1.0f, width * 1.3f)
+        Pose.SITTING -> Box(width * 1.1f, width * 1.3f)
         Pose.STANDING -> Box(width * 1.0f, width * 1.4f)
     }
 

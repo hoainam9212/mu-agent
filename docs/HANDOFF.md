@@ -1,10 +1,32 @@
-# Bàn giao giữa các phiên (cập nhật 23/10/2026, đêm)
+# Bàn giao giữa các phiên (cập nhật 31/12/2026, đêm)
 
 ## Tình trạng
 - App và máy chủ chạy được. Icon mới (người tối cổ nâng cốc "Zô") và icon thông báo đã đồng bộ.
 - Câu chữ thông báo đã được chủ dự án duyệt (commit 8059754, `android/core/.../NotificationCopy.kt`).
-- APK: workflow **CI** trên nhánh `claude/exciting-ramanujan-mptsqi`, artifact `vaohang-debug-apk`
-  (khoá debug cố định, cài đè được).
+- PR #1 đã gộp vào nhánh chính ngày 31/12/2026. CI đã có APK gồm ảnh hang vuông (artifact `vaohang-debug-apk`,
+  khoá debug cố định, cài đè được). Chủ dự án cho biết APK đã chạy với trận thật.
+- Nhánh `dem/hoat-dong` (chưa push, chưa có APK): bản `0.2.0`, nhân vật sống theo giờ thật – mục ngay dưới.
+
+## Nhân vật sống theo giờ thật (31/12/2026, nhánh `dem/hoat-dong`)
+Trước đây lửa tắt là cả hội ngủ, mà lửa chỉ cháy 30 phút, nên mở app lúc nào cũng thấy ngủ. Nay lửa tắt (hoặc hang đóng, ở thẻ hội)
+thì mỗi người một việc theo **giờ trên máy người xem**. Lửa cháy thì giữ nguyên.
+
+| Giờ | Việc (tỉ lệ) |
+|---|---|
+| 23:00–06:00 | ngủ; hội từ 4 người thì khoảng 1/3 số lượt có một người còn thức |
+| 06:00–08:00 | vươn vai 55, ăn 45; hội từ 2 người thì khoảng nửa số lượt có một người ngủ nướng |
+| 08:00–12:00, 13:30–18:00 | tâng bóng 30, phiến đá 25, ngồi 25, ăn 20 |
+| 12:00–13:30 | ăn 55, ngủ trưa 45 |
+| 18:00–23:00 | ăn 30, ngồi 30, bóng 20, phiến đá 20 |
+
+- Chỉ là trang trí theo đồng hồ: không đọc trạng thái thức/ngủ của ai, không API mới, không chữ mới. Đừng nối vào `Presence`.
+- Luật: `android/core/.../Activity.kt` (`ActivityRules`, `DayPart`, `Daylight`). Mỗi người đổi việc 30 phút một lần, lệch nhau theo id.
+  Bản web muốn ra cùng kết quả thì chép hàm `mix` và đối chiếu số mẫu trong `ActivityTest.goldenValues`.
+- Chỗ ngồi: `android/core/.../RestLayout.kt`, mỗi chỗ vừa cho cả người nằm, ngồi, đứng; test so từng cặp 1–10 người.
+- Giờ của giao diện: `ui/Now.kt` (`rememberNow`, đọc lại đầu mỗi phút). Màn hình không gọi thẳng `Instant.now()`; ảnh chụp thử thay `LocalNowSource`.
+- Hình từng việc: bảng `RestArt` trong `ui/CaveArt.kt`. Nền ngày `cave_day`: sáng dần 05:30–07:00, tối dần 17:00–18:30.
+- Ảnh hang vuông theo cùng luật; cảnh ngủ vẽ sẵn chỉ dùng khi trời tối **và** cả hội đều ngủ.
+- Chưa thử trên máy thật: độ mượt, chuyển động, tự cập nhật theo phút.
 
 ## Đang làm: chạy thử với hội 3 (tên "test")
 - Hội 3 đã bật `is_demo: true`. Đã replay `atletico-2026-10-13` → fixture 5, hang 3 đang **OPEN**.
@@ -15,11 +37,11 @@
 - Trận thật kế tiếp sau đó: MU–Roma 3/11/2026 20:00 GMT (pilot).
 - Sau pilot (từ 5/11): bản web cho anh em iPhone, kế hoạch ở `docs/PLAN.md` §9.
 
-## Đang làm (23/10 đêm): ảnh hang vuông để chia sẻ — dừng ở đây, chờ chủ dự án
+## Ảnh hang vuông để chia sẻ (23/10)
 **Xong (đã đẩy, commit cuối `38a0b5b`, đều `[skip ci]`):**
 - Nút "📸 Ảnh hang" trên màn hang (chỉ khi đang trong hang) → màn xem trước ảnh vuông 1080×1080, nút "⬇ Lưu vào máy"
   (Android 10+, thư mục Ảnh/Vào Hang) và "📤 Chia sẻ" (bảng chia sẻ Android). Không tên, không chữ; màn hang vẫn FLAG_SECURE.
-- Lửa cháy = cả hội ngồi quanh lửa; lửa tắt = **cả hội ngủ** (chủ dự án chốt).
+- Lửa cháy = cả hội ngồi quanh lửa; lửa tắt = theo giờ thật (31/12 thay quyết định cũ "cả hội ngủ").
 - Code: `android/app/src/main/kotlin/vn/vaohang/ui/CaveSquare.kt` (+ `SquareSheet` trong `Screens.kt`).
   Ảnh Gemini ở `android/app/src/main/assets/square/*.webp` (1080, ~110 KB/ảnh); gốc PNG ở `art/incoming/square/`.
 - Cách chọn ảnh (chủ dự án chốt):
@@ -32,15 +54,14 @@
 - Ảnh xem trước mới nhất: `docs/ui-preview/` (8–18 là ảnh vuông).
 
 **Chờ chủ dự án:**
-1. **Build APK**: chưa build. Chủ dự án đã xem ảnh vuông, nhưng chưa nói "build". Hỏi trước, rồi đẩy một commit không có `[skip ci]`
-   (hoặc chạy lại CI) → artifact `vaohang-debug-apk`.
+1. **Đẩy nhánh `dem/hoat-dong` và build APK 0.2.0**: APK phải do CI dựng (bản dựng ở máy không có Firebase, cài đè sẽ mất thông báo).
 2. Chữ trên nút chưa được duyệt rõ: "📸 Ảnh hang", "⬇ Lưu vào máy" / "✓ Đã lưu", "📤 Chia sẻ".
 3. Ảnh còn thiếu (tuỳ chủ dự án làm thêm bằng Gemini, prompt ở `docs/ART_HANDOFF.md` mục 10): lửa tắt 8, lửa cháy 9–10, lửa tắt 9–10
    (dùng câu chia chỗ ngồi "3 sau lửa + 2 trái + 2 phải + …" để Gemini không vẽ thừa người), và 2 ảnh nền trống
    (cách nhanh: bảo Gemini xoá người khỏi `square_lit_1` / `square_sleep_1`). Có ảnh nền thì **đo lại** `BG_FIRE_X`, `BG_FIRE_Y`,
    `BG_FLOOR` trong `CaveSquare.kt` rồi chạy UI preview.
 4. Đề xuất chưa trả lời: thêm **4 nhân vật** (đủ 10, không ai trùng trong hội; đổi cách gán nhân vật) — trước 1/11 hoặc sau pilot.
-5. Đề xuất chưa trả lời: bóng đi theo nhân vật trong 0,7 s lúc đổi chỗ (hiện bóng nhảy tới chỗ mới trước).
+5. ~~Bóng đi theo nhân vật lúc đổi chỗ~~: đã làm 31/12.
 
 Cách xem trước không build APK: đẩy commit có `[skip ci]`, chạy workflow **UI preview** (workflow_dispatch) → ảnh vào `docs/ui-preview/`.
 

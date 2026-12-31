@@ -225,3 +225,27 @@ Kiểm tra: hai ảnh cùng khung hình, đống lửa cùng chỗ, sàn trống
 Ghép vào app (phiên Claude Code làm): thu về 1080×1080 WebP vào `drawable-nodpi/square_lit_N.webp`, `square_sleep_N.webp`;
 `CaveSquare` (ảnh đặt ở `android/app/src/main/assets/square/<tên>.webp`) trong `android/app/src/main/kotlin/vn/vaohang/ui/CaveSquare.kt` chọn ảnh theo `people.size` và `burning`
 (giữ cảnh ghép lớp hiện tại làm dự phòng nếu thiếu ảnh); chạy workflow UI preview để chủ dự án duyệt trước khi build APK.
+
+## 11. Bổ sung (31/12): ảnh từng việc và nền ngày (đã có ảnh và đã ghép vào app)
+
+Lửa tắt thì mỗi người một việc theo giờ thật (luật ở `docs/HANDOFF.md`). Năm ảnh tạo trong một cuộc chat Gemini mới, kèm
+`chars_sit.png` làm mẫu; ảnh gốc ở `art/incoming/chibi/`:
+
+| File | Nội dung | Ảnh trong app |
+|---|---|---|
+| `chars_ball.png` | đứng tâng bóng | `caveman_<i>_ball` |
+| `chars_eat.png` | ngồi gặm thịt nướng | `caveman_<i>_eat` |
+| `chars_tablet.png` | ngồi nhìn phiến đá trống | `caveman_<i>_tablet` |
+| `chars_stretch.png` | ngồi vươn vai, ngáp | `caveman_<i>_stretch` |
+| `bg_day.png` | cùng hang với `bg_dark.png`, ban ngày | `cave_day` |
+
+Kinh nghiệm:
+- Câu ngắn bắt đầu bằng "Create a new square image: the same 6 cartoon cavemen, same order, same 3x2 grid, …" chạy tốt.
+  Hai lần Gemini quay mãi không ra ảnh: tải lại trang, viết lại câu ngắn hơn là được.
+- Xin người đứng thì nói rõ "big chibi heads the same size as in the reference, short bodies and short legs", nếu không đầu sẽ nhỏ đi.
+- Nền ngày: tải `bg_dark.png` lên rồi bảo sửa ánh sáng, "every outline in exactly the same place". Ảnh ra nhỏ hơn một chút
+  (1503×2697) nhưng cùng khung; kéo về 1536×2752 thì nét vẽ trùng, lệch 0 điểm ảnh.
+- Tách nền: `python android/tools/art/keyout.py sheet art/incoming/chibi/chars_<việc>.png <việc> --cols 3 --rows 2 --out android/app/src/main/res/drawable-nodpi`.
+- Thêm việc mới: thêm vào `Activity` và bảng tỉ lệ `DayPart` trong `core`, thêm mảng ảnh vào `RestArt` trong `CaveArt.kt`.
+
+Vẫn thiếu (không bắt buộc, app có cảnh ghép thay): `square_bg_lit`, `square_bg_out`, `square_sleep_8`–`10`, `square_lit_9`–`10` (mục 10).
