@@ -274,6 +274,15 @@ private val ToastSprites = intArrayOf(
     R.drawable.caveman_3_toast, R.drawable.caveman_4_toast, R.drawable.caveman_5_toast,
 )
 
+private val BallSprites = intArrayOf(
+    R.drawable.caveman_0_ball, R.drawable.caveman_1_ball, R.drawable.caveman_2_ball,
+    R.drawable.caveman_3_ball, R.drawable.caveman_4_ball, R.drawable.caveman_5_ball,
+)
+private val EatSprites = intArrayOf(
+    R.drawable.caveman_0_eat, R.drawable.caveman_1_eat, R.drawable.caveman_2_eat,
+    R.drawable.caveman_3_eat, R.drawable.caveman_4_eat, R.drawable.caveman_5_eat,
+)
+
 // Ảnh riêng cho từng việc lúc lửa tắt. Việc nào chưa có ảnh thì mượn ảnh ngồi/nhảy và vẽ thêm đồ vật bằng Canvas ([prop]).
 private class ActivityArt(val sprites: IntArray, val prop: Activity? = null)
 
@@ -281,9 +290,9 @@ private val RestArt: Map<Activity, ActivityArt> = mapOf(
     Activity.SLEEP to ActivityArt(SleepSprites),
     Activity.SIT to ActivityArt(SitSprites),
     Activity.STRETCH to ActivityArt(SitSprites),
-    Activity.EAT to ActivityArt(SitSprites, prop = Activity.EAT),
+    Activity.EAT to ActivityArt(EatSprites),
     Activity.TABLET to ActivityArt(SitSprites, prop = Activity.TABLET),
-    Activity.BALL to ActivityArt(CheerSprites, prop = Activity.BALL),
+    Activity.BALL to ActivityArt(BallSprites),
 )
 
 fun cavemanVariant(seed: Long): Int = Math.floorMod(seed, SitSprites.size.toLong()).toInt()
