@@ -98,7 +98,7 @@ class ScreensPreviewTest {
     // Ảnh hang vuông: khung chụp đúng 1080x1080 như ảnh xuất ra.
     private val ten = crew + listOf(Member(6, "Phong"), Member(7, "Quân"), Member(8, "Khoa"), Member(9, "Bình"), Member(10, "Trung"))
 
-    private fun square(people: List<Member>, burning: Boolean, painted: Boolean = false, at: String = "04:00") {
+    private fun square(people: List<Member>, burning: Boolean, painted: Boolean = false, at: String = "02:00") {
         paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 1080))
         shot { FittedCaveSquare(people, burning, FIXED.with(LocalTime.parse(at)).toLocalDateTime(), Modifier.fillMaxWidth(), painted = painted) }
     }
@@ -136,17 +136,17 @@ class ScreensPreviewTest {
 
     @Test fun restNoon() = rest("12:30", crew)
 
-    @Test fun restAfternoon() = rest("15:00", crew)
+    @Test fun restAfternoon() = rest("15:30", crew)
 
-    @Test fun restEvening() = rest("20:00", crew)
+    @Test fun restEvening() = rest("19:00", crew)
 
     @Test fun restNight() = rest("02:00", crew)
 
-    @Test fun restOne() = rest("15:00", crew.take(1))
+    @Test fun restOne() = rest("10:00", crew.take(1))
 
-    @Test fun restTwo() = rest("15:00", crew.take(2))
+    @Test fun restTwo() = rest("15:30", crew.take(2))
 
-    @Test fun restTen() = rest("15:00", ten)
+    @Test fun restTen() = rest("15:30", ten)
 
     @Test fun restTenNight() = rest("02:00", ten)
 
@@ -157,11 +157,11 @@ class ScreensPreviewTest {
         HomeScreen(UiState(Screen.Home, groups = groups, nickname = "Nam", meId = 1), NoActions)
     }
 
-    @Test fun homeClosedDay() = closedHome("15:00")
+    @Test fun homeClosedDay() = closedHome("15:30")
 
     @Test fun homeClosedNight() = closedHome("02:00")
 
-    @Test fun squareDay() = square(crew, burning = false, at = "15:00")
+    @Test fun squareDay() = square(crew, burning = false, at = "15:30")
 
-    @Test fun squareDayTen() = square(ten, burning = false, at = "15:00")
+    @Test fun squareDayTen() = square(ten, burning = false, at = "15:30")
 }
