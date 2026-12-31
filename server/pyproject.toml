@@ -10,6 +10,8 @@ dependencies = [
     "httpx>=0.27",
     "pydantic>=2.7",
     "anthropic>=2.1",
+    "pywebpush>=2.0",
+    "tzdata",
 ]
 
 [project.optional-dependencies]
@@ -23,6 +25,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["vaohang*"]
+
+[tool.setuptools.package-data]
+vaohang = ["web/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

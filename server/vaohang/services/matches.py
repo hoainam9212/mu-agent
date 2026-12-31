@@ -13,16 +13,17 @@ import threading
 from datetime import datetime, timedelta
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..clock import Clock
 from ..config import Settings
-from ..models import Fixture, KeyValue, User
+from ..models import Fixture, KeyValue, User, WebPushSubscription
 from ..notifier import Notifier
 from ..providers import FixtureInfo, MatchProvider, ProviderError
 from ..rules import mu_result
 from .cave import CaveService, record
+from .push_schedule import WebPushService
 
 log = logging.getLogger(__name__)
 
@@ -51,12 +52,13 @@ def _kv_set(db: Session, key: str, value: str) -> None:
 
 class MatchService:
     def __init__(self, settings: Settings, clock: Clock, provider: MatchProvider, caves: CaveService,
-                 notifier: Notifier):
+                 notifier: Notifier, web_push: WebPushService | None = None):
         self.settings = settings
         self.clock = clock
         self.provider = provider
         self.caves = caves
         self.notifier = notifier
+        self.web_push = web_push
         self._tick_lock = threading.Lock()
 
     def tick(self, db: Session) -> bool:
@@ -64,10 +66,15 @@ class MatchService:
         if not self._tick_lock.acquire(blocking=False):
             return False
         try:
-            self.refresh_schedule(db)
-            self.send_reminders(db)
-            self.poll_results(db)
-            self.finish_replays(db)
+            try:
+                self.refresh_schedule(db)
+                self.send_reminders(db)
+                self.poll_results(db)
+                self.finish_replays(db)
+            finally:
+                # Sau cùng, để tin sáng biết hang vừa đóng; và vẫn chạy khi phần canh trận lỗi.
+                if self.web_push:
+                    self.web_push.flush_due()
         finally:
             self._tick_lock.release()
         return True
@@ -176,7 +183,10 @@ class MatchService:
                 "kickoff": fixture.kickoff.isoformat() + "Z",
                 "opponent": fixture.opponent,
             }
-            for user in db.scalars(select(User).where(User.fcm_token.is_not(None))):
+            reachable = User.fcm_token.is_not(None)
+            if self.web_push and self.web_push.enabled:
+                reachable = or_(reachable, User.id.in_(select(WebPushSubscription.user_id)))
+            for user in list(db.scalars(select(User).where(reachable))):
                 self.notifier.send(user, payload)
 
     # ---- Replay và nhập tay -------------------------------------------------------------------

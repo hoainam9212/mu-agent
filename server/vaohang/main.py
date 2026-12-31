@@ -11,15 +11,18 @@ from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
 
 from .api.routes import admin, router
+from .api.web_push import router as web_push_router
 from .clock import Clock
 from .config import Settings
 from .models import make_sessionmaker
-from .notifier import FcmNotifier, Notifier, OutboxNotifier
+from .notifier import CombinedNotifier, FcmNotifier, Notifier, OutboxNotifier
 from .pats import LineGenerator
 from .providers import ManualProvider, MatchProvider
 from .providers.budget import RequestBudget
 from .services.cave import CaveService
 from .services.matches import MatchService
+from .services.push_schedule import WebPushService
+from .webpush import make_sender
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +38,7 @@ class Container:
     generator: LineGenerator | None
     caves: CaveService
     matches: MatchService
+    web_push: WebPushService
 
 
 def build_provider(settings: Settings, sessions: sessionmaker, clock: Clock):
@@ -70,9 +74,12 @@ def build_container(
         from .pats.claude import ClaudeLineGenerator
 
         generator = ClaudeLineGenerator(settings.pat_model)
-    caves = CaveService(settings, clock, notifier, generator)
-    matches = MatchService(settings, clock, provider, caves, notifier)
-    return Container(settings, clock, sessions, notifier, provider, budget, generator, caves, matches)
+    web_push = WebPushService(clock, sessions, make_sender(settings))
+    # `container.notifier` vẫn là bộ gửi gốc (admin/outbox dựa vào đó); các dịch vụ gửi qua cả hai kênh.
+    channels = CombinedNotifier(notifier, web_push)
+    caves = CaveService(settings, clock, channels, generator, web_push)
+    matches = MatchService(settings, clock, provider, caves, channels, web_push)
+    return Container(settings, clock, sessions, notifier, provider, budget, generator, caves, matches, web_push)
 
 
 def _poll_loop(container: Container, stop: threading.Event) -> None:
@@ -106,6 +113,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.state.container = container
     app.include_router(router)
     app.include_router(admin)
+    app.include_router(web_push_router)
 
     # Cloud Run giữ riêng một số đường dẫn tận cùng bằng "z" (như /healthz) → dùng /health.
     @app.get("/health")

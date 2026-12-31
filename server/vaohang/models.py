@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (
+    DDL,
     Boolean,
     DateTime,
     ForeignKey,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     create_engine,
+    event,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -200,6 +202,54 @@ class KeyValue(Base):
 
     key: Mapped[str] = mapped_column(String(40), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
+
+
+class WebPushSubscription(Base):
+    """Một máy (trình duyệt) nhận Web Push. `endpoint` là địa chỉ bí mật của máy đó: không ghi vào log."""
+
+    __tablename__ = "web_push_subscriptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(100))
+    auth: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class WebPushSettings(Base):
+    """Lựa chọn của từng người: báo luôn hay để sáng báo."""
+
+    __tablename__ = "web_push_settings"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(8))  # now | morning
+    morning_time: Mapped[str] = mapped_column(String(5))  # HH:MM theo giờ địa phương
+    timezone: Mapped[str] = mapped_column(String(64))
+
+
+class ScheduledPush(Base):
+    """Tin hẹn tới sáng. Mỗi người, mỗi hang, mỗi loại tin chỉ giữ một dòng (tin mới thay tin cũ)."""
+
+    __tablename__ = "scheduled_pushes"
+    __table_args__ = (UniqueConstraint("user_id", "cave_id", "kind"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    cave_id: Mapped[int] = mapped_column(ForeignKey("caves.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    payload: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    due_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+# Supabase cho khoá công khai đọc bảng chưa bật Row Level Security. Máy chủ là chủ bảng nên không bị chặn.
+for _model in (WebPushSubscription, WebPushSettings, ScheduledPush):
+    event.listen(
+        _model.__table__,
+        "after_create",
+        DDL("ALTER TABLE %(fullname)s ENABLE ROW LEVEL SECURITY").execute_if(dialect="postgresql"),
+    )
 
 
 def normalize_database_url(database_url: str) -> str:

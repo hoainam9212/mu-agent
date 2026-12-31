@@ -47,6 +47,10 @@ class Settings:
     admin_token: str | None = None
     fcm_enabled: bool = False
 
+    # Web Push cho bản web. Thiếu một trong hai thì tắt Web Push, mọi thứ khác chạy như cũ.
+    vapid_private_key: str | None = None
+    vapid_subject: str | None = None
+
     pat_model: str = "claude-opus-5-5"
     pats_ai_enabled: bool = False
 
@@ -81,6 +85,8 @@ class Settings:
             max_pats_per_window=_int("MAX_PATS_PER_WINDOW", 5),
             admin_token=_env("ADMIN_TOKEN"),
             fcm_enabled=_bool("FCM_ENABLED", False),
+            vapid_private_key=_env("VAPID_PRIVATE_KEY"),
+            vapid_subject=_env("VAPID_SUBJECT"),
             pat_model=_env("PAT_MODEL", "claude-opus-5-5"),
             pats_ai_enabled=_bool("PATS_AI_ENABLED", bool(_env("ANTHROPIC_API_KEY"))),
             poller_enabled=_bool("POLLER_ENABLED", True),

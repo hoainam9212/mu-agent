@@ -28,6 +28,7 @@ from ..models import (
 from ..notifier import Notifier
 from ..pats import LineGenerator, PatContext, choices_for, ensure_lines
 from ..rules import WIN, lights_on, next_cave_open
+from .push_schedule import WebPushService
 
 log = logging.getLogger(__name__)
 
@@ -69,11 +70,13 @@ def inside_memberships(db: Session, cave_id: int) -> list[Membership]:
 
 
 class CaveService:
-    def __init__(self, settings: Settings, clock: Clock, notifier: Notifier, generator: LineGenerator | None):
+    def __init__(self, settings: Settings, clock: Clock, notifier: Notifier, generator: LineGenerator | None,
+                 web_push: WebPushService | None = None):
         self.settings = settings
         self.clock = clock
         self.notifier = notifier
         self.generator = generator
+        self.web_push = web_push
 
     # ---- Kết quả trận ---------------------------------------------------------------------
 
@@ -236,6 +239,9 @@ class CaveService:
                 select(Presence.user_id).where(Presence.fixture_id == window.fixture_id, Presence.state == "awake")
             )
         )
+        # Web không tự đoán được thức/ngủ: ai chọn "Báo luôn" thì coi như gọi được.
+        if self.web_push:
+            awake |= self.web_push.instant_user_ids(db)
         targets = [u for u in approved_members(db, cave.group_id) if u.id not in inside and u.id in awake]
         db.add(Invite(window_id=window.id, from_user_id=user.id, sent_at=self.clock.now(), recipients=len(targets)))
         record(db, self.clock, "invite_sent", user.id, cave_id=cave.id, recipients=len(targets))

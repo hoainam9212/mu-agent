@@ -36,6 +36,21 @@ class OutboxNotifier:
         return [payload for uid, payload in self.sent if uid == user_id]
 
 
+class CombinedNotifier:
+    """Gửi lần lượt qua từng kênh (FCM, Web Push); kênh này lỗi không ảnh hưởng kênh kia."""
+
+    def __init__(self, *channels: Notifier):
+        self.channels = channels
+
+    def send(self, user: User, data: dict) -> None:
+        for channel in self.channels:
+            try:
+                channel.send(user, data)
+            except Exception as e:
+                # Chỉ ghi tên lỗi: nội dung lỗi có thể chứa địa chỉ bí mật của máy nhận.
+                log.error("%s failed for user=%s: %s", type(channel).__name__, user.id, type(e).__name__)
+
+
 class FcmNotifier:
     """Gửi qua Firebase Cloud Messaging (cần GOOGLE_APPLICATION_CREDENTIALS)."""
 
