@@ -13,3 +13,9 @@ local.properties
 google-services.json
 android/app/src/test/snapshots/
 .kotlin/
+
+# Khoá ký riêng của APK phát hành: chỉ nằm trên máy chủ dự án, KHÔNG commit
+*.keystore
+!android/app/debug.keystore
+*.jks
+keystore.properties

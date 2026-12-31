@@ -16,8 +16,8 @@ android {
     namespace = "vn.vaohang"
     compileSdk = 35
 
-    // Khoá ký cố định cho bản debug (không phải bí mật): APK build trên GitHub lần nào cũng cùng chữ ký,
-    // nên cài đè lên bản cũ được mà không phải gỡ app (mất tài khoản, hội).
+    // Khoá debug công khai, chỉ để thử khi phát triển. APK phát hành là bản release, dựng ra chưa ký
+    // rồi ký bằng khoá riêng trên máy chủ dự án: xem android/ky-apk.sh.
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
@@ -31,8 +31,8 @@ android {
         applicationId = "com.vnext.muagent" // trùng app đã đăng ký trong Firebase
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
         buildConfigField("String", "SERVER_URL", "\"${project.property("vaohang.serverUrl")}\"")
     }
 
@@ -62,6 +62,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Firebase kéo theo bản fragment cũ, làm lint của bản release báo lỗi xin quyền thông báo.
+    constraints { implementation("androidx.fragment:fragment:1.8.5") }
 
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")

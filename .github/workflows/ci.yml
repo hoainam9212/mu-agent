@@ -83,19 +83,19 @@ jobs:
           else
             echo "Chưa có secret GOOGLE_SERVICES_JSON: APK build không kèm Firebase"
           fi
-      - name: Build APK debug
+      - name: Build APK release (chưa ký, ký bằng android/ky-apk.sh)
         env:
           SERVER_URL: ${{ vars.VAOHANG_SERVER_URL }}
         run: |
           if [ -n "$SERVER_URL" ]; then
-            ./gradlew assembleDebug --stacktrace -Pvaohang.serverUrl="$SERVER_URL"
+            ./gradlew assembleRelease --stacktrace -Pvaohang.serverUrl="$SERVER_URL"
           else
-            ./gradlew assembleDebug --stacktrace
+            ./gradlew assembleRelease --stacktrace
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: vaohang-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: vaohang-release-unsigned
+          path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
   ui-preview:

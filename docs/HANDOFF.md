@@ -121,7 +121,8 @@ select 'member', u.id::text || ' ' || u.nickname, gm.status, 'fcm_len=' || coale
 - Mã nhận thông báo của từng máy: SQL `fcm_len` > 0 là app đã gửi lên máy chủ.
 
 ### GitHub (APK)
-- Actions → workflow **CI** → lần chạy mới nhất của nhánh → Artifacts → `vaohang-debug-apk`.
+- Actions → workflow **CI** → lần chạy mới nhất của nhánh → Artifacts → `vaohang-release-unsigned` (từ 0.2.1).
+  APK này **chưa ký**: ký bằng `android/ky-apk.sh` trên máy chủ dự án (cách làm: `android/README.md`). Phiên cloud không ký được.
 
 ## Bản web iPhone (31/12/2026, nhánh `dem/web-iphone`, chưa deploy)
 Kế hoạch gốc: `docs/PLAN.md` §9. Người dùng mở địa chỉ máy chủ bằng Safari → Chia sẻ → Thêm vào MH chính → mở từ icon → Bật thông báo.
