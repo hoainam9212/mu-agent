@@ -189,16 +189,18 @@ class WebPushService:
         return sent
 
     def _stale(self, db: Session, row: ScheduledPush, data: dict) -> bool:
-        """Sáng ra tình hình đã khác: hang đóng, đã rời hội, hoặc người được mời đã tự vào hang."""
-        if row.kind != "cave_lights_on":
-            return False
+        """Sáng ra tình hình đã khác: đã rời hội, hội bị xoá, hang đóng, hoặc người được mời đã tự vào hang."""
         cave = db.get(Cave, row.cave_id)
-        if cave is None or cave.status != "OPEN":
+        if cave is None:
             return True
         member = db.scalar(select(GroupMember.id).where(
             GroupMember.group_id == cave.group_id, GroupMember.user_id == row.user_id,
             GroupMember.status == "approved"))
         if member is None:
+            return True
+        if row.kind != "cave_lights_on":
+            return False
+        if cave.status != "OPEN":
             return True
         inside = db.scalar(select(Membership.id).where(
             Membership.cave_id == cave.id, Membership.user_id == row.user_id, Membership.left_at.is_(None)).limit(1))

@@ -5,6 +5,8 @@ from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from vaohang.clock import FakeClock
 from vaohang.config import Settings
@@ -33,6 +35,13 @@ class FakeProvider:
         return self.fixtures.get(provider_id)
 
 
+@event.listens_for(Engine, "connect")
+def _sqlite_checks_foreign_keys(connection, _):
+    """SQLite mặc định bỏ qua khoá ngoại; bật lên để test bắt được lỗi như Postgres."""
+    if type(connection).__module__.startswith("sqlite3"):
+        connection.execute("PRAGMA foreign_keys=ON")
+
+
 # Đặt TEST_DATABASE_URL=postgresql://… để chạy cùng bộ test trên Postgres (như khi chạy thật).
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
@@ -40,11 +49,14 @@ TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 @pytest.fixture(autouse=True)
 def _fresh_postgres():
     if TEST_DATABASE_URL:
-        from sqlalchemy import create_engine
+        from sqlalchemy import create_engine, text
 
         from vaohang.models import Base, normalize_database_url
 
         engine = create_engine(normalize_database_url(TEST_DATABASE_URL))
+        with engine.begin() as db:  # kết nối còn mở của test trước, gom lại là hết chỗ
+            db.execute(text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                            "WHERE datname = current_database() AND pid <> pg_backend_pid()"))
         Base.metadata.drop_all(engine)
         engine.dispose()
     yield
@@ -94,3 +106,6 @@ class Api:
 
     def delete(self, path, **kw):
         return self.client.delete(path, headers=self.headers, **kw)
+
+    def patch(self, path, **kw):
+        return self.client.patch(path, headers=self.headers, **kw)

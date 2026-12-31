@@ -6,11 +6,14 @@ import hashlib
 import json
 import secrets
 from datetime import datetime, timezone
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
 
 from ..models import Cave, Fixture, Group, KeyValue, TelemetryEvent, User
 from ..notifier import OutboxNotifier
@@ -57,6 +60,8 @@ def _run(fn, *args, **kwargs):
         return fn(*args, **kwargs)
     except CaveError as e:
         raise HTTPException(e.status, e.code)
+    except (IntegrityError, StaleDataError):  # hội vừa bị xoá hoặc người vừa rời, đúng lúc đang làm việc này
+        raise HTTPException(409, "conflict")
 
 
 # ---- Người dùng ---------------------------------------------------------------------------
@@ -101,12 +106,12 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
 # ---- Hội anh em ---------------------------------------------------------------------------
 
 
-class NewGroup(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+class GroupName(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
 @router.post("/groups")
-def create_group(body: NewGroup, user: User = Depends(current_user), db: Session = Depends(get_db),
+def create_group(body: GroupName, user: User = Depends(current_user), db: Session = Depends(get_db),
                  c=Depends(get_container)):
     group = group_service.create_group(db, c.clock, user, body.name)
     return {"id": group.id, "name": group.name, "invite_code": group.invite_code}
@@ -137,7 +142,19 @@ def approve_member(group_id: int, user_id: int, user: User = Depends(current_use
 @router.delete("/groups/{group_id}/members/me")
 def leave_group(group_id: int, user: User = Depends(current_user), db: Session = Depends(get_db),
                 c=Depends(get_container)):
-    group_service.leave_group(db, c.clock, user, group_id)
+    _run(group_service.leave_group, db, c.clock, user, group_id)
+    return {"ok": True}
+
+
+@router.patch("/groups/{group_id}")
+def rename_group(group_id: int, body: GroupName, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    group = _run(group_service.rename_group, db, user, group_id, body.name)
+    return {"id": group.id, "name": group.name}
+
+
+@router.delete("/groups/{group_id}")
+def delete_group(group_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _run(group_service.delete_group, db, user, group_id)
     return {"ok": True}
 
 

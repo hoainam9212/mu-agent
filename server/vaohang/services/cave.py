@@ -50,7 +50,7 @@ def approved_members(db: Session, group_id: int) -> list[User]:
             select(User)
             .join(GroupMember, GroupMember.user_id == User.id)
             .where(GroupMember.group_id == group_id, GroupMember.status == "approved")
-            .order_by(GroupMember.joined_at)
+            .order_by(GroupMember.joined_at, GroupMember.id)
         )
     )
 
