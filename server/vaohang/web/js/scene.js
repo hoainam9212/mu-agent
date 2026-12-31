@@ -168,13 +168,35 @@ export function caveScene({ fireY = 0.6, avatarScale = 1 } = {}) {
       if (burning && said.has(m.id)) {
         // Người phía sau lửa: bong bóng trên đầu; phía trước: dưới chân, để không che ai.
         const above = seat.depth < 0.3;
-        const bx = Math.min(100, Math.max(-100, seat.x));
+        // Hai người ngồi sát nhau phía trước: tách bong bóng sang hai bên.
+        const wide = above || Math.abs(seat.x) < 10 ? seat.x : Math.sign(seat.x) * Math.max(78, Math.abs(seat.x));
+        const bx = Math.min(100, Math.max(-100, wide));
         const y = above ? seat.feetY - seat.width * 1.3 - 4 : seat.feetY + 4;
         stage.append(el(`div.bubble.${above ? 'above' : 'below'}`, {
           style: { left: `${bx}px`, top: `${y}px`, '--tail': `${seat.x - bx}px` },
         }, el('span', said.get(m.id))));
       }
     });
+    separateBubbles();
+  }
+
+  /** Bong bóng đè nhau thì đẩy ra xa: phía sau lửa đẩy lên, phía trước đẩy xuống. */
+  function separateBubbles() {
+    for (const [side, dir] of [['above', -1], ['below', 1]]) {
+      const placed = [];
+      const items = [...stage.querySelectorAll(`.bubble.${side}`)].map((b) => ({ b, r: b.firstChild.getBoundingClientRect() }));
+      items.sort((p, q) => dir * (p.r.top - q.r.top));
+      for (const { b, r } of items) {
+        let shift = 0;
+        for (const o of placed) {
+          const apart = r.right + 4 <= o.left || o.right + 4 <= r.left;
+          const clear = dir < 0 ? r.bottom + shift + 9 <= o.top : r.top + shift - 9 >= o.bottom;
+          if (!apart && !clear) shift = dir < 0 ? o.top - 9 - r.bottom : o.bottom + 9 - r.top;
+        }
+        if (shift) b.style.top = `${parseFloat(b.style.top) + shift}px`;
+        placed.push({ left: r.left, right: r.right, top: r.top + shift, bottom: r.bottom + shift });
+      }
+    }
   }
 
   const resize = new ResizeObserver(draw);

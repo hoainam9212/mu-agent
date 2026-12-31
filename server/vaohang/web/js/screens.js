@@ -83,11 +83,10 @@ function pushCard(push, actions) {
   });
   return el('section.card.push',
     el('div.row.between', el('h2', '🔔 Thông báo'),
-      push.on ? el('button.text', { type: 'button', onclick: actions.disablePush }, 'Tắt')
-        : push.mode === 'morning' && time),
+      push.on && el('button.text', { type: 'button', onclick: actions.disablePush }, 'Tắt')),
     el('div.choice', { role: 'radiogroup', 'aria-label': 'Lúc báo' }, option('now', 'Báo luôn'), option('morning', 'Để sáng báo')),
-    push.on ? push.mode === 'morning' && el('label.row.between.morning', '🌅 Báo lúc', time)
-      : clay('Bật thông báo', actions.enablePush));
+    push.mode === 'morning' && el('label.row.between', '🌅 Báo lúc', time),
+    !push.on && clay('Bật thông báo', actions.enablePush));
 }
 
 function groupCard(group, meId, actions) {

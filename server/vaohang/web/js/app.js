@@ -137,6 +137,7 @@ function celebrate() {
 
 function openFromNotification(hash) {
   if (!account.token) return;
+  if (busy) return void setTimeout(() => openFromNotification(hash), 200); // đang dở việc khác: đừng làm mất cú chạm
   if (hash === '#celebrate') return celebrate();
   const id = Number(new URLSearchParams(hash.slice(1)).get('cave'));
   if (id > 0) run(() => openCave(id));

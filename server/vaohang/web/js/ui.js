@@ -37,7 +37,10 @@ function overlay(className, build) {
     document.removeEventListener('keydown', onKey);
   };
   const onKey = (e) => e.key === 'Escape' && close();
-  const shade = el(`div.shade.${className}`, { onclick: (e) => e.target === shade && close() });
+  const shade = el(`div.shade.${className}`, {
+    // Phải có ngoặc nhọn: onclick trả về false là huỷ luôn cú bấm nút gửi bên trong.
+    onclick: (e) => { if (e.target === shade) close(); },
+  });
   shade.append(build(close));
   document.addEventListener('keydown', onKey);
   document.body.append(shade);

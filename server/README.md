@@ -1,6 +1,7 @@
 # Máy chủ Vào Hang
 
 FastAPI + SQLAlchemy. Canh kết quả trận MU, mở/giữ/đóng hang theo luật đã chốt, gửi FCM data message cho app,
+phục vụ bản web cho iPhone ở `/` và gửi Web Push cho bản web,
 soạn câu vỗ vai bằng Claude (có bộ lọc và kho dự phòng).
 
 ## Chạy thử trên máy
@@ -9,7 +10,7 @@ soạn câu vỗ vai bằng Claude (có bộ lọc và kho dự phòng).
 cd server
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q                                   # 73 test
+pytest -q                                   # 144 test (phần JS cần Node, không có thì tự bỏ qua)
 
 ADMIN_TOKEN=dev uvicorn --factory vaohang.main:create_app --port 8000
 ```
@@ -45,6 +46,8 @@ Thử bộ test trên Postgres: `TEST_DATABASE_URL=postgresql://… pytest -q`.
 | `LIGHT_MINUTES` | `30` | Thời gian sáng đèn sau mỗi trận không thắng |
 | `ADMIN_TOKEN` | – | Bắt buộc để dùng `/v1/admin/*` |
 | `FCM_ENABLED` | `0` | `1` để gửi thật qua Firebase (cài `.[fcm]`, đặt `GOOGLE_APPLICATION_CREDENTIALS`) |
+| `VAPID_PRIVATE_KEY` | – | Khoá riêng P-256 (base64url) để gửi Web Push cho bản web. `deploy/cloudrun.sh` tự sinh một lần rồi giữ nguyên |
+| `VAPID_SUBJECT` | – | Địa chỉ liên hệ, `https:…` hoặc `mailto:…`. Thiếu một trong hai biến thì tắt Web Push, mọi thứ khác chạy như cũ |
 | `ANTHROPIC_API_KEY` | – | Có key thì bật câu vỗ vai do AI soạn; không có thì dùng kho dự phòng |
 | `PAT_MODEL` | `claude-opus-5-5` | Model soạn câu |
 | `POLLER_ENABLED` / `POLL_TICK_S` | `1` / `60` | Vòng canh trận chạy nền |
@@ -79,7 +82,12 @@ vaohang/
   providers/            football-data.org, API-Football, hạn mức request/ngày
   pats/                 kho câu dự phòng, bộ lọc luật, Claude soạn + chấm
   api/routes.py         HTTP API
-  notifier.py           FCM / outbox
+  api/web_push.py       đăng ký Web Push, chọn "Báo luôn / Để sáng báo"
+  notifier.py           FCM / outbox, ghép nhiều kênh
+  webpush.py            gửi Web Push (chỉ tới dịch vụ push đã biết)
+  services/push_schedule.py  ai nhận Web Push, lúc nào; tin hẹn sáng
+  copy.py               câu thông báo, giống hệt NotificationCopy.kt của app
+  webpage.py, web/      bản web cho iPhone (tĩnh, không có bước build)
 ```
 
 Chưa thử với token/key thật của football-data.org và API-Football (mạng của môi trường phát triển chặn hai host này);

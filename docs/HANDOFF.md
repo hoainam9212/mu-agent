@@ -123,6 +123,42 @@ select 'member', u.id::text || ' ' || u.nickname, gm.status, 'fcm_len=' || coale
 ### GitHub (APK)
 - Actions → workflow **CI** → lần chạy mới nhất của nhánh → Artifacts → `vaohang-debug-apk`.
 
+## Bản web iPhone (31/12/2026, nhánh `dem/web-iphone`, chưa deploy)
+Kế hoạch gốc: `docs/PLAN.md` §9. Người dùng mở địa chỉ máy chủ bằng Safari → Chia sẻ → Thêm vào MH chính → mở từ icon → Bật thông báo.
+
+**Đã có**
+- Trang ở `server/vaohang/web/`, FastAPI phục vụ ở `/`. JS thuần, không build, không thư viện ngoài.
+  Màn: hướng dẫn cài (Safari iOS thường), đăng ký, hội anh em, trong hang, ăn mừng. Chung database với app; mỗi máy là một tài khoản.
+- API mới `/v1/web-push` (xem `server/vaohang/api/web_push.py`). API cũ và app Android không đổi.
+- Ba bảng mới (`web_push_subscriptions`, `web_push_settings`, `scheduled_pushes`) tự được tạo khi máy chủ khởi động, tự bật RLS.
+  Không phải chạy SQL.
+- "Báo luôn" hoặc "Để sáng báo" (mặc định, 07:00 giờ của từng người). Để sáng báo thì không nhận lời rủ, câu Zô, nhắc trận.
+- Câu thông báo ở `server/vaohang/copy.py`, test so với `NotificationCopy.kt`: đổi câu thì đổi cả hai.
+- Lửa tắt thì nhân vật sống theo giờ máy người xem: `web/js/activity.js` chép luật `Activity.kt`, `RestLayout.kt` của nhánh
+  `dem/hoat-dong`, test so số mẫu. Đổi luật bên nào thì đổi cả hai.
+
+**Khoá VAPID**
+- `deploy/cloudrun.sh` tự lo: đang có khoá thì dùng lại, chưa có thì sinh, không đọc được cấu hình thì dừng.
+- **Đừng đổi hay xoá `VAPID_PRIVATE_KEY` trên Cloud Run**: mọi iPhone đã bật sẽ mất thông báo cho tới khi mở lại trang.
+- Sinh tay khi cần: `bash -c '. deploy/vapid.sh; new_vapid_key'`. Không commit khoá. Biến môi trường: `server/README.md`.
+
+**Deploy**
+1. Đẩy nhánh, đợi CI xanh (có bước chạy trên Postgres), gộp vào nhánh chính.
+2. Cloud Shell: `cd ~/mu-agent && git pull && bash deploy/cloudrun.sh` (hỏi lại chuỗi DB và token như mọi lần).
+3. Mở `$API/` bằng Safari trên iPhone. Thử với một hội demo: `atletico-2026-10-13` → `draw-demo` → `win-demo`.
+
+**Còn lại**
+- Chưa thử trên iPhone thật, Web Push thật qua Apple, Postgres thật, và `cloudrun.sh` với Google Cloud thật.
+- Chữ mới trên trang chờ chủ dự án duyệt.
+- Chưa nối được app Android và web vào cùng một tài khoản. Xoá icon khỏi màn hình chính là mất tài khoản web.
+- Chưa đo tỉ lệ nhận tin Web Push.
+
+Xem bảng nào trong Supabase chưa bật RLS (bảng chưa bật có thể bị đọc bằng khoá công khai; câu này chỉ đọc):
+```sql
+select relname, relrowsecurity from pg_class
+where relnamespace = 'public'::regnamespace and relkind = 'r' order by 2, 1;
+```
+
 ## Cách làm việc với chủ dự án
 - Câu chữ hiển thị cho người dùng (thông báo, nút, màn hình): **đưa bảng cũ → mới để duyệt trước**, chỉ commit/đẩy sau khi đồng ý.
 - Không bảo chủ dự án dán token/bí mật vào chat. Phiên cloud không có quyền gcloud hay token admin:
