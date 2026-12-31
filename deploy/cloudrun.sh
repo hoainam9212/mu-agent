@@ -6,7 +6,7 @@
 #   bash mu-agent/deploy/cloudrun.sh <project-id>
 #
 # Script hỏi chuỗi kết nối database và token football-data.org (gõ không hiện ra màn hình),
-# tự sinh ADMIN_TOKEN, rồi in địa chỉ máy chủ.
+# tự sinh ADMIN_TOKEN, rồi in địa chỉ máy chủ. Khoá Web Push (VAPID) sinh một lần, các lần sau giữ nguyên.
 set -euo pipefail
 
 PROJECT="${1:-$(gcloud config get-value project 2>/dev/null)}"
@@ -14,6 +14,8 @@ REGION="${REGION:-asia-northeast1}"  # Tokyo
 SERVICE=vaohang
 RUN_SA="vaohang-run@${PROJECT}.iam.gserviceaccount.com"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
+VAPID_SUBJECT="https://github.com/hoainam9212/mu-agent"  # địa chỉ liên hệ gửi kèm Web Push
+. "$HERE/deploy/vapid.sh"
 
 [ -n "$PROJECT" ] || { echo "Thiếu project id: bash deploy/cloudrun.sh <project-id>"; exit 1; }
 gcloud config set project "$PROJECT" >/dev/null
@@ -34,6 +36,9 @@ gcloud projects add-iam-policy-binding "$PROJECT" \
   --member "serviceAccount:${NUMBER}-compute@developer.gserviceaccount.com" \
   --role roles/run.builder --condition None >/dev/null ||
   echo "(Không gắn được quyền run.builder; nếu bước build lỗi quyền, chạy lại script sau 1 phút.)"
+
+echo "== Khoá Web Push cho bản web iPhone"
+VAPID_PRIVATE_KEY="$(vapid_key "$SERVICE" "$REGION")" || exit 1
 
 echo
 read -rsp "Chuỗi kết nối database (Supabase → Connect → Session pooler): " DATABASE_URL; echo
@@ -58,6 +63,8 @@ yaml() { printf '%s: "%s"\n' "$1" "$(printf '%s' "$2" | sed 's/\\/\\\\/g; s/"/\\
   yaml FCM_ENABLED 1
   yaml POLLER_ENABLED 0   # Cloud Run chỉ cấp CPU khi có request → Cloud Scheduler gọi tick
   yaml GOOGLE_CLOUD_PROJECT "$PROJECT"
+  yaml VAPID_PRIVATE_KEY "$VAPID_PRIVATE_KEY"
+  yaml VAPID_SUBJECT "$VAPID_SUBJECT"
   [ -z "$FOOTBALL_DATA_TOKEN" ] || yaml FOOTBALL_DATA_TOKEN "$FOOTBALL_DATA_TOKEN"
   [ -z "$ANTHROPIC_API_KEY" ] || yaml ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"
 } >"$ENV_FILE"
