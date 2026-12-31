@@ -10,6 +10,8 @@ ORDER = [
     "caveSquareSheet", "squareFireBurning", "squareFireOut", "squareFullCrew", "squareFullCrewAsleep", "squareSmall",
     "squareSeven", "squareSevenAsleep", "squareEight",
     "squarePaintedFive", "squarePaintedTwoAsleep",
+    "restMorning", "restNoon", "restAfternoon", "restEvening", "restNight", "restOne", "restTwo", "restTen", "restTenNight",
+    "restAlarm", "homeClosedDay", "homeClosedNight", "squareDay", "squareDayTen",
 ]
 WIDTH = 540
 

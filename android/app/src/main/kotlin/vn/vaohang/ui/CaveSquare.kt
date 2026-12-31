@@ -33,13 +33,19 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vn.vaohang.Member
+import vn.vaohang.core.Activity
+import vn.vaohang.core.ActivityRules
+import vn.vaohang.core.Daylight
 import java.io.File
+import java.time.LocalDateTime
 
 // Ảnh vuông kiểu Instagram: dựng ở khung 400dp (gần bằng bề ngang điện thoại, cảnh hang giữ đúng tỉ lệ), lưu ra 1080px.
 private val SquareSide = 400.dp
 private const val SQUARE_PX = 1080
 private const val SQUARE_FIRE_Y = 0.62f
 private val SquareScene = 330.dp
+// Nửa bề ngang nền đất trên khung vuông (hai vách lấn vào hàng sau).
+private const val SQUARE_HALF_FLOOR = 176f
 
 // Ảnh Gemini (trong assets/square/): vẽ sẵn cả cảnh (`square_lit_N`, `square_sleep_N`) cho hội đông, khó nhận ra ai với ai.
 // Hội nhỏ thì Gemini chỉ vẽ nền (`square_bg_lit`, `square_bg_out`), app xếp đúng nhân vật của từng người vào;
@@ -64,16 +70,22 @@ fun canSwitchSquare(context: Context, n: Int, burning: Boolean): Boolean =
 
 /**
  * Cảnh hang vuông để khoe: chỉ những người đang trong hang, không tên, không chữ, không ai được tô sáng.
- * Lửa cháy thì cả hội ngồi quanh lửa; lửa tắt thì cả hội nằm ngủ. [painted]: hội nhỏ cũng dùng ảnh vẽ sẵn nếu có.
+ * Lửa cháy thì cả hội ngồi quanh lửa; lửa tắt thì mỗi người một việc theo giờ [now], giống màn hang.
+ * Cảnh ngủ vẽ sẵn là cảnh đêm, nên chỉ dùng khi trời tối và cả hội đều ngủ. [painted]: hội nhỏ cũng dùng ảnh vẽ sẵn nếu có.
  */
 @Composable
-fun CaveSquare(people: List<Member>, burning: Boolean, modifier: Modifier = Modifier, painted: Boolean = false) {
+fun CaveSquare(people: List<Member>, burning: Boolean, now: LocalDateTime, modifier: Modifier = Modifier, painted: Boolean = false) {
     val context = LocalContext.current
     val n = people.size
-    val scene = remember(n, burning, painted) {
-        if (n >= FULL_SCENE_FROM || painted) squareArt(context, sceneName(n, burning)) else null
+    val resting = remember(people, now) { ActivityRules.crew(people.map { it.id }, now) }
+    val daylight = if (burning) 0f else Daylight.at(now.toLocalTime())
+    val asleepAtNight = daylight == 0f && resting.values.all { it == Activity.SLEEP }
+    val scene = remember(n, burning, painted, asleepAtNight) {
+        if ((burning || asleepAtNight) && (n >= FULL_SCENE_FROM || painted)) squareArt(context, sceneName(n, burning)) else null
     }
-    val bg = remember(burning) { squareArt(context, if (burning) "square_bg_lit" else "square_bg_out") }
+    val bg = remember(burning, daylight == 0f) {
+        if (daylight > 0f) null else squareArt(context, if (burning) "square_bg_lit" else "square_bg_out")
+    }
     when {
         scene != null -> Image(scene, null, modifier.requiredSize(SquareSide), contentScale = ContentScale.Crop)
         bg != null -> Box(modifier.requiredSize(SquareSide)) {
@@ -84,16 +96,18 @@ fun CaveSquare(people: List<Member>, burning: Boolean, modifier: Modifier = Modi
             }
             CampScene(
                 people, meId = Long.MIN_VALUE, burning, height = SquareScene, onFloor = floor, showFire = false,
+                resting = resting, restHalfWidth = SQUARE_HALF_FLOOR,
                 modifier = Modifier.align(Alignment.TopCenter).offset(
                     x = SquareSide * (BG_FIRE_X - 0.5f),
                     y = SquareSide * BG_FIRE_Y - SquareScene / 2 - SquareScene * 0.19f,
                 ),
             )
         }
-        else -> CaveBackdrop(fireOn = burning, fireY = SQUARE_FIRE_Y, shadeEdges = false, modifier = modifier.requiredSize(SquareSide)) {
+        else -> CaveBackdrop(fireOn = burning, fireY = SQUARE_FIRE_Y, shadeEdges = false, daylight = daylight, modifier = modifier.requiredSize(SquareSide)) {
             val floor = remember { caveFloorTest(SquareSide.value, SquareSide.value, SQUARE_FIRE_Y) }
             CampScene(
                 people, meId = Long.MIN_VALUE, burning, height = SquareScene, onFloor = floor,
+                resting = resting, restHalfWidth = SQUARE_HALF_FLOOR, daylight = daylight,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .offset(y = SquareSide * SQUARE_FIRE_Y - SquareScene / 2 - SquareScene * 0.19f),
             )
@@ -104,7 +118,7 @@ fun CaveSquare(people: List<Member>, burning: Boolean, modifier: Modifier = Modi
 /** [CaveSquare] thu vừa bề ngang chỗ đặt; [layer] (nếu có) ghi lại đúng khung 400dp để xuất ảnh. */
 @Composable
 fun FittedCaveSquare(
-    people: List<Member>, burning: Boolean, modifier: Modifier = Modifier, layer: GraphicsLayer? = null, painted: Boolean = false,
+    people: List<Member>, burning: Boolean, now: LocalDateTime, modifier: Modifier = Modifier, layer: GraphicsLayer? = null, painted: Boolean = false,
 ) {
     BoxWithConstraints(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
         val s = maxWidth / SquareSide
@@ -118,7 +132,7 @@ fun FittedCaveSquare(
                     }
                 },
         ) {
-            CaveSquare(people, burning, painted = painted)
+            CaveSquare(people, burning, now, painted = painted)
         }
     }
 }

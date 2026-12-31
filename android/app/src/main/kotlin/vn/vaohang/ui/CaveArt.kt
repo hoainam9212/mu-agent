@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -63,6 +65,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import vn.vaohang.Member
 import vn.vaohang.R
+import vn.vaohang.core.Activity
+import vn.vaohang.core.Pose
+import vn.vaohang.core.RestLayout
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -76,6 +81,7 @@ private const val GLOW_X = 0.5f
 private const val GLOW_Y = 0.685f
 private val FloorLit = Color(0xFF221717)
 private val FloorDark = Color(0xFF0E0E15)
+private val FloorDay = Color(0xFF3A2E24)
 
 private const val CAVE_W = 1536f
 private const val CAVE_H = 2752f
@@ -121,6 +127,8 @@ fun caveFloorTest(screenW: Float, screenH: Float, fireY: Float): (Float, Float) 
 @Composable
 fun CaveBackdrop(
     fireOn: Boolean, modifier: Modifier = Modifier, fireY: Float = 0.62f, shadeEdges: Boolean = true,
+    // Ánh sáng ngoài cửa hang (0 đêm, 1 ngày). Lửa đang cháy thì luôn là cảnh đêm bên lửa.
+    daylight: Float = 0f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val litImage = ImageBitmap.imageResource(R.drawable.cave_lit)
@@ -131,6 +139,9 @@ fun CaveBackdrop(
         label = "flicker",
     )
     val lit by animateFloatAsState(if (fireOn) 1f else 0f, tween(2000), label = "lit")
+    val day by animateFloatAsState(if (fireOn) 0f else daylight, tween(2000), label = "day")
+    // Ảnh lớn: chỉ nạp nền ngày khi cần tới.
+    val dayImage = if ((!fireOn && daylight > 0f) || day > 0.01f) ImageBitmap.imageResource(R.drawable.cave_day) else null
     Box(
         modifier.fillMaxSize().drawBehind {
             val iw = litImage.width.toFloat()
@@ -140,11 +151,12 @@ fun CaveBackdrop(
             val dh = ih * s
             val dx = (size.width / 2 - GLOW_X * dw).coerceIn(size.width - dw, 0f)
             val dy = minOf(fireY * size.height - GLOW_Y * dh, 0f)
-            val floor = lerp(FloorDark, FloorLit, lit)
+            val floor = lerp(lerp(FloorDark, FloorDay, day), FloorLit, lit)
             drawRect(floor)
             val at = IntOffset(dx.roundToInt(), dy.roundToInt())
             val sz = IntSize(dw.roundToInt(), dh.roundToInt())
             drawImage(darkImage, dstOffset = at, dstSize = sz, filterQuality = FilterQuality.Medium)
+            if (dayImage != null && day > 0.01f) drawImage(dayImage, dstOffset = at, dstSize = sz, alpha = day, filterQuality = FilterQuality.Medium)
             if (lit > 0.01f) drawImage(litImage, dstOffset = at, dstSize = sz, alpha = lit, filterQuality = FilterQuality.Medium)
             val bottom = dy + dh
             if (bottom < size.height) {
@@ -160,7 +172,7 @@ fun CaveBackdrop(
                 radius = size.width * 0.9f, center = fire,
             )
             // Tối hai mép trên/dưới cho chữ và nút dễ đọc.
-            if (shadeEdges) drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent), endY = size.height * 0.2f))
+            if (shadeEdges) drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f + 0.2f * day), Color.Transparent), endY = size.height * 0.2f))
             if (shadeEdges) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)), startY = size.height * 0.78f))
         },
         content = content,
@@ -262,20 +274,28 @@ private val ToastSprites = intArrayOf(
     R.drawable.caveman_3_toast, R.drawable.caveman_4_toast, R.drawable.caveman_5_toast,
 )
 
+// Ảnh riêng cho từng việc lúc lửa tắt. Việc nào chưa có ảnh thì mượn ảnh ngồi/nhảy và vẽ thêm đồ vật bằng Canvas ([prop]).
+private class ActivityArt(val sprites: IntArray, val prop: Activity? = null)
+
+private val RestArt: Map<Activity, ActivityArt> = mapOf(
+    Activity.SLEEP to ActivityArt(SleepSprites),
+    Activity.SIT to ActivityArt(SitSprites),
+    Activity.STRETCH to ActivityArt(SitSprites),
+    Activity.EAT to ActivityArt(SitSprites, prop = Activity.EAT),
+    Activity.TABLET to ActivityArt(SitSprites, prop = Activity.TABLET),
+    Activity.BALL to ActivityArt(CheerSprites, prop = Activity.BALL),
+)
+
 fun cavemanVariant(seed: Long): Int = Math.floorMod(seed, SitSprites.size.toLong()).toInt()
 
-// Bộ chibi: cả 6 kiểu đều ngủ nằm ngang trên đất.
-private val LyingWhenAsleep = setOf(0, 1, 2, 3, 4, 5)
-
-private fun lying(seed: Long, asleep: Boolean) = asleep && cavemanVariant(seed) in LyingWhenAsleep
-
 /** Kích thước khung vẽ một nhân vật (không kể tên), để đặt chân đúng chỗ trên nền. */
-fun cavemanBox(seed: Long, width: Dp, asleep: Boolean): Pair<Dp, Dp> =
-    if (lying(seed, asleep)) (width * 1.8f) to (width * 0.9f) else (width + 16.dp) to (width * 1.3f)
+fun cavemanBox(width: Dp, pose: Pose): Pair<Dp, Dp> =
+    if (pose == Pose.SITTING) (width + 16.dp) to (width * 1.3f)
+    else RestLayout.box(pose, width.value).let { it.w.dp to it.h.dp }
 
 /**
  * Một anh em trong hang: người tối cổ chibi mặc áo đỏ MU, thở nhẹ.
- * [asleep] khi lửa tắt (nằm ngủ); [cheer] nhảy mừng; [toasting] vừa nâng cốc "Zô!" ([flip] lật quay sang phải);
+ * [activity] việc đang làm khi lửa tắt (null: ngồi bên lửa); [cheer] nhảy mừng; [toasting] vừa nâng cốc "Zô!" ([flip] lật quay sang phải);
  * [me] có vầng sáng vàng dưới chân.
  */
 @Composable
@@ -285,24 +305,34 @@ fun Caveman(
     modifier: Modifier = Modifier,
     width: Dp = 64.dp,
     me: Boolean = false,
-    asleep: Boolean = false,
+    activity: Activity? = null,
     cheer: Boolean = false,
     showName: Boolean = true,
     toasting: Boolean = false,
     flip: Boolean = false,
 ) {
     val v = cavemanVariant(seed)
+    val asleep = activity == Activity.SLEEP
+    val art = activity?.let(RestArt::getValue)
     val sprite = when {
         cheer -> CheerSprites[v]
-        asleep -> SleepSprites[v]
         toasting -> ToastSprites[v]
+        art != null -> art.sprites[v]
         else -> SitSprites[v]
     }
-    val (boxW, boxH) = cavemanBox(seed, width, asleep)
-    val breathe by rememberInfiniteTransition(label = "breathe").animateFloat(
+    val (boxW, boxH) = cavemanBox(width, activity?.pose ?: Pose.SITTING)
+    // Một nhịp chuyển động cho mỗi người, chỉ đọc ở khâu vẽ nên không dựng lại giao diện từng khung hình.
+    val beat = when (activity) {
+        Activity.SLEEP -> 2600
+        Activity.BALL -> 420
+        Activity.EAT -> 650
+        Activity.STRETCH -> 1500
+        else -> 1700
+    }
+    val breathe by key(beat) { rememberInfiniteTransition(label = "breathe") }.animateFloat(
         0f, 1f,
         infiniteRepeatable(
-            tween(if (asleep) 2600 else 1700, easing = FastOutSlowInEasing), RepeatMode.Reverse,
+            tween(beat, easing = FastOutSlowInEasing), RepeatMode.Reverse,
             initialStartOffset = StartOffset(v * 290),
         ),
         label = "b",
@@ -311,7 +341,7 @@ fun Caveman(
         Box(Modifier.size(boxW, boxH), contentAlignment = Alignment.BottomCenter) {
             if (me) {
                 // Đang ngủ thì vầng sáng dịu lại (không thành "vũng vàng" dưới người nằm).
-                val glow = if (asleep) 0.35f else 0.9f
+                val glow = if (asleep) 0.35f else if (activity != null) 0.6f else 0.9f
                 Canvas(Modifier.matchParentSize()) {
                     val c = Offset(size.width / 2, size.height * 0.94f)
                     scale(1f, 0.32f, pivot = c) {
@@ -327,11 +357,15 @@ fun Caveman(
                 modifier = Modifier.fillMaxSize().graphicsLayer {
                     // "Zô!": nhún người lên theo nhịp nâng cốc.
                     if (toasting) translationY = -6.dp.toPx() * breathe
-                    scaleY = 1f + 0.025f * breathe
+                    // Tâng bóng: nhún. Ăn: gật nhẹ quanh chỗ ngồi. Vươn vai: rướn cao hơn nhịp thở.
+                    if (activity == Activity.BALL) translationY = -3.dp.toPx() * breathe
+                    if (activity == Activity.EAT) rotationZ = 2f * breathe
+                    scaleY = 1f + (if (activity == Activity.STRETCH) 0.06f else 0.025f) * breathe
                     scaleX = (1f - 0.01f * breathe) * if (flip) -1f else 1f
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 },
             )
+            if (art?.prop != null) Canvas(Modifier.matchParentSize()) { drawProp(art.prop, breathe) }
         }
         if (showName) {
             Text(
@@ -342,6 +376,48 @@ fun Caveman(
     }
 }
 
+/** Đồ vật vẽ tạm cho việc chưa có ảnh riêng: quả bóng, miếng thịt, phiến đá. [t] 0..1 theo nhịp chuyển động. */
+private fun DrawScope.drawProp(prop: Activity, t: Float) {
+    val line = Stroke(width = size.width * 0.02f)
+    val cx = size.width / 2
+    when (prop) {
+        Activity.BALL -> {
+            val r = size.height * 0.085f
+            val c = Offset(size.width * 0.82f, size.height * (0.9f - 0.22f * t) - r * 0.2f)
+            drawCircle(Color.White, r, c)
+            for (i in 0 until 5) {
+                val a = i * 2 * PI / 5 - PI / 2
+                drawCircle(CaveBlack, r * 0.2f, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (r * 0.78f))
+            }
+            drawCircle(CaveBlack, r * 0.32f, c)
+            drawCircle(CaveBlack, r, c, style = line)
+        }
+        Activity.EAT -> {
+            val c = Offset(cx, size.height * 0.63f - size.height * 0.02f * t)
+            val half = size.height * 0.17f
+            rotate(-18f, pivot = c) {
+                drawLine(CaveBlack, c - Offset(half * 1.45f, 0f), c + Offset(half * 1.45f, 0f), half * 0.5f)
+                drawLine(Color(0xFFF3E6CC), c - Offset(half * 1.4f, 0f), c + Offset(half * 1.4f, 0f), half * 0.32f)
+                val tl = c - Offset(half * 0.95f, half * 0.6f)
+                val meat = Size(half * 1.9f, half * 1.2f)
+                drawOval(Color(0xFF8A4522), tl, meat)
+                drawOval(Color(0xFFB9683A), tl + Offset(half * 0.3f, half * 0.15f), Size(half * 1.0f, half * 0.4f))
+                drawOval(CaveBlack, tl, meat, style = line)
+            }
+        }
+        Activity.TABLET -> {
+            val w = size.height * 0.3f
+            val h = size.height * 0.2f
+            val tl = Offset(cx - w / 2, size.height * 0.66f)
+            val r = CornerRadius(w * 0.16f)
+            drawRoundRect(Color(0xFF8C8479), tl, Size(w, h), r)
+            drawRoundRect(Color(0xFFB4AB9E), tl + Offset(w * 0.1f, h * 0.14f), Size(w * 0.8f, h * 0.6f), CornerRadius(w * 0.1f))
+            drawRoundRect(CaveBlack, tl, Size(w, h), r, style = line)
+        }
+        else -> {}
+    }
+}
+
 private val Dirt = Color(0xFF2A1C12)
 
 private data class Seat(
@@ -349,11 +425,18 @@ private data class Seat(
     // Ảnh gốc hơi quay sang trái người xem; flip = quay sang phải (về phía giữa vòng).
     val flip: Boolean = x < 0f,
     val toasting: Boolean = false,
-)
+    /** Việc đang làm khi lửa tắt; null là đang ngồi bên lửa. */
+    val activity: Activity? = null,
+) {
+    val pose: Pose get() = activity?.pose ?: Pose.SITTING
+}
 
+/** Vị trí đang chuyển động của một người: nhân vật và bóng dưới chân cùng đọc từ đây nên luôn đi với nhau. */
+private class Spot(val seat: Seat, val x: State<Float>, val feetY: State<Float>, val shadow: State<Float>)
 
 /**
  * Cả hội ngồi quanh đống lửa trên nền đất hắt sáng; mỗi người đổ bóng dài ra xa lửa.
+ * Lửa tắt thì mỗi người làm việc của mình theo giờ ([resting], xem [vn.vaohang.core.ActivityRules]).
  * Người phía sau lửa vẽ trước, người phía trước vẽ đè lên.
  */
 @Composable
@@ -368,6 +451,10 @@ fun CampScene(
     avatarScale: Float = 1f,
     // Nền đã vẽ sẵn đống lửa và ánh lửa trên đất (ảnh nền vuông) thì không vẽ thêm.
     showFire: Boolean = true,
+    resting: Map<Long, Activity> = emptyMap(),
+    // Nửa bề ngang nền đất (dp) dùng được khi lửa tắt.
+    restHalfWidth: Float = RestLayout.FULL_HALF_WIDTH,
+    daylight: Float = 0f,
 ) {
     val lit by animateFloatAsState(if (burning) 1f else 0f, tween(2500), label = "ground")
     val n = people.size
@@ -404,7 +491,7 @@ fun CampScene(
             val angle = start + 2 * PI * i / n
             val depth = sin(angle).toFloat() // -1: phía sau lửa, 1: phía trước
             val w = avatar * (0.82f + 0.18f * (depth + 1) / 2) // người phía sau nhỏ hơn
-            val (_, boxH) = cavemanBox(m.id, w.dp, false)
+            val (_, boxH) = cavemanBox(w.dp, Pose.SITTING)
             // Người phía trước to và thân chồm lên phía lửa, người phía sau thân hướng ra xa: lùi nửa vòng trước,
             // kéo nửa vòng sau lại gần, để nhìn vào ai cũng cách đống lửa như nhau. Ai ngồi ngay sau lửa thì
             // lùi ra một chút, để ngọn lửa không che người.
@@ -413,45 +500,42 @@ fun CampScene(
             Seat(m, (cos(angle) * rx).toFloat(), feetY, feetY - boxH.value / 2, w, depth)
         }
     } else {
-        // Lửa tắt: lăn ra ngủ cạnh nhau thành hàng quanh đống than, lệch và nghiêng một chút cho tự nhiên.
-        val w = avatarScale * if (n <= 6) 64f else 52f
-        // Các hàng (độ cao so với gốc lửa, số chỗ): hàng trước, hàng sau lửa, rồi hàng trước nữa.
-        // Đông người (7–10) thì thêm hàng hai bên đống than, để không ai nằm đè lên ai.
-        val rows = if (n <= 6) listOf(100f to 3, -50f to 3, 140f to 3) else listOf(95f to 3, -50f to 2, 20f to 2, 140f to 3)
-        val rowOf = buildList { rows.forEachIndexed { r, (_, cap) -> repeat(cap) { add(r) } } }
+        // Lửa tắt: mỗi người một việc theo giờ thật. Chỗ đủ rộng cho mọi dáng nên đổi việc vẫn ngồi yên chỗ cũ.
+        val places = RestLayout.seats(people.map { it.id }, restHalfWidth)
         people.mapIndexed { i, m ->
-            val row = rowOf.getOrElse(i) { rows.lastIndex }
-            val first = rowOf.indexOf(row)
-            val inRow = minOf(rows[row].second, n - first).coerceAtLeast(1)
-            val col = i - first
-            val (boxW, boxH) = cavemanBox(m.id, w.dp, true)
-            val jitter = Random(m.id)
-            val spacing = boxW.value * 0.92f
-            val dy = rows[row].first
-            val slot = when {
-                // Hàng sau: xếp lần lượt hai bên đống lửa, không ai nằm ngay sau lửa.
-                dy < 0f -> (if (col % 2 == 0) -1f else 1f) * (0.8f + col / 2)
-                // Hàng ngang lửa: mỗi bên một người, sát mép đống than.
-                dy == 20f -> (if (col % 2 == 0) -1f else 1f) * 1.35f
-                else -> col - (inRow - 1) / 2f
-            }
-            val x = slot * spacing + (jitter.nextFloat() - 0.5f) * 18f
-            val feetY = fireBase + dy + (jitter.nextFloat() - 0.5f) * 10f
-            Seat(m, x, feetY, feetY - boxH.value / 2, w, dy / 100f, tilt = (jitter.nextFloat() - 0.5f) * 14f)
+            val p = places[i]
+            val w = avatarScale * p.width
+            val activity = resting[m.id] ?: Activity.SLEEP
+            val feetY = fireBase + p.feetY
+            val tilt = if (activity == Activity.SLEEP) (Random(m.id).nextFloat() - 0.5f) * 5f else 0f
+            Seat(m, p.x, feetY, 0f, w, if (p.behindFire) -0.5f else p.feetY / 100f, tilt = tilt, activity = activity)
         }
-    }).map(::onGround).map { if (burning && it.member.id in said) it.copy(toasting = true) else it }
+    }).map { if (burning) onGround(it) else it }.map { if (burning && it.member.id in said) it.copy(toasting = true) else it }
+    val move = tween<Float>(700, easing = FastOutSlowInEasing)
+    val spots = seats.map { seat ->
+        key(seat.member.id) {
+            Spot(
+                seat,
+                x = animateFloatAsState(seat.x, move, label = "x"),
+                feetY = animateFloatAsState(seat.feetY, move, label = "feetY"),
+                // người nằm thì bóng dài theo người
+                shadow = animateFloatAsState(seat.width * if (seat.pose == Pose.LYING) 1.7f else 1f, move, label = "shadow"),
+            )
+        }
+    }
     Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize().zIndex(-1000f)) {
             val fire = center + Offset(0f, fireBase.dp.toPx())
             // Nền đất: vùng sáng cam quanh lửa (lửa tắt thì chỉ còn đất tối).
+            val ground = 1f - 0.55f * daylight * (1f - lit) // ban ngày nền đất đã sáng, chỉ còn quầng tro nhạt
             val gx = (rx + 85f).dp.toPx()
             val gy = (ry + 45f).dp.toPx()
             if (showFire) scale(1f, gy / gx, pivot = fire) {
                 drawCircle(
                     Brush.radialGradient(
                         listOf(
-                            lerp(Dirt, Gold, 0.55f * lit).copy(alpha = 0.9f),
-                            lerp(Dirt, Ember, 0.6f * lit).copy(alpha = 0.6f),
+                            lerp(Dirt, Gold, 0.55f * lit).copy(alpha = 0.9f * ground),
+                            lerp(Dirt, Ember, 0.6f * lit).copy(alpha = 0.6f * ground),
                             Color.Transparent,
                         ),
                         center = fire, radius = gx,
@@ -459,9 +543,10 @@ fun CampScene(
                     radius = gx, center = fire,
                 )
             }
-            seats.forEach { seat ->
-                val feet = center + Offset(seat.x.dp.toPx(), seat.feetY.dp.toPx())
-                val w = seat.width.dp.toPx() * if (burning) 1f else 1.7f // người nằm thì bóng dài theo người
+            spots.forEach { spot ->
+                val seat = spot.seat
+                val feet = center + Offset(spot.x.value.dp.toPx(), spot.feetY.value.dp.toPx())
+                val w = spot.shadow.value.dp.toPx()
                 // Bóng sát chỗ ngồi/nằm: người "chạm đất", không lơ lửng. Lửa tắt vẫn còn bóng mờ.
                 scale(1f, 0.26f, pivot = feet) {
                     drawCircle(
@@ -494,15 +579,15 @@ fun CampScene(
                 }
             }
         }
-        seats.forEach { seat ->
+        spots.forEach { spot ->
+            val seat = spot.seat
             // Không hiện tên quanh lửa: hang đông thì tên đè nhau. Bạn có vầng sáng vàng.
             key(seat.member.id) {
-                val x by animateFloatAsState(seat.x, tween(700, easing = FastOutSlowInEasing), label = "x")
-                val y by animateFloatAsState(seat.centerY, tween(700, easing = FastOutSlowInEasing), label = "y")
+                val boxH = cavemanBox(seat.width.dp, seat.pose).second
                 Caveman(
-                    seat.member.nickname, seat.member.id, width = seat.width.dp, me = seat.member.id == meId, asleep = !burning, showName = false,
+                    seat.member.nickname, seat.member.id, width = seat.width.dp, me = seat.member.id == meId, activity = seat.activity, showName = false,
                     toasting = seat.toasting, flip = seat.flip,
-                    modifier = Modifier.offset(x.dp, y.dp).zIndex(seat.depth).graphicsLayer { rotationZ = seat.tilt },
+                    modifier = Modifier.offset { IntOffset(spot.x.value.dp.roundToPx(), (spot.feetY.value.dp - boxH / 2).roundToPx()) }.zIndex(seat.depth).graphicsLayer { rotationZ = seat.tilt },
                 )
             }
         }

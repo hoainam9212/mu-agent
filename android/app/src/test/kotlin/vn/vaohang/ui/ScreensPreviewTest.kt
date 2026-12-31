@@ -4,6 +4,7 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import org.junit.Rule
 import org.junit.Test
@@ -15,8 +16,13 @@ import vn.vaohang.Lights
 import vn.vaohang.MatchDto
 import vn.vaohang.Member
 import vn.vaohang.PatDto
-import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+
+// Giờ cố định cho mọi ảnh chụp: chạy lúc nào cũng ra cùng một ảnh.
+private val FIXED: ZonedDateTime = ZonedDateTime.of(2026, 12, 31, 4, 0, 0, 0, ZoneId.of("Asia/Tokyo"))
 
 /** Ảnh chụp các màn hình với dữ liệu giả, để xem giao diện trước khi cài: ./gradlew :app:recordPaparazziDebug */
 class ScreensPreviewTest {
@@ -52,13 +58,15 @@ class ScreensPreviewTest {
     private fun cave(fireOn: Boolean, meInside: Boolean = true) = CaveView(
         id = 7, groupId = 1, status = "OPEN", meInside = meInside,
         inside = if (meInside) crew else crew.drop(1),
-        lights = Lights(on = fireOn, until = Instant.now().plus(if (fireOn) 23 else -5, ChronoUnit.MINUTES).toString()),
+        lights = Lights(on = fireOn, until = FIXED.toInstant().plus(if (fireOn) 23 else -5, ChronoUnit.MINUTES).toString()),
         pats = if (meInside) pats else emptyList(),
         choices = if (meInside && fireOn) choices else emptyList(),
         score = "Atlético Madrid 2-0 MU",
     )
 
-    private fun shot(content: @Composable () -> Unit) = paparazzi.snapshot { VaoHangTheme(content) }
+    private fun shot(at: String = "04:00", content: @Composable () -> Unit) = paparazzi.snapshot {
+        CompositionLocalProvider(LocalNowSource provides { FIXED.with(LocalTime.parse(at)) }) { VaoHangTheme(content) }
+    }
 
     @Test fun onboarding() = shot { OnboardingScreen(busy = false) { _, _, _ -> } }
 
@@ -70,7 +78,7 @@ class ScreensPreviewTest {
             ),
             GroupDto(2, "Hội cấp 3", "approved", isOwner = false, members = crew.take(3)),
         )
-        val next = MatchDto(2, Instant.now().plus(2, ChronoUnit.DAYS).toString(), "Bournemouth", "Premier League", home = true, status = "SCHEDULED")
+        val next = MatchDto(2, FIXED.toInstant().plus(2, ChronoUnit.DAYS).toString(), "Bournemouth", "Premier League", home = true, status = "SCHEDULED")
         HomeScreen(UiState(Screen.Home, groups = groups, nickname = "Nam", meId = 1, nextMatch = next), NoActions)
     }
 
@@ -90,9 +98,9 @@ class ScreensPreviewTest {
     // Ảnh hang vuông: khung chụp đúng 1080x1080 như ảnh xuất ra.
     private val ten = crew + listOf(Member(6, "Phong"), Member(7, "Quân"), Member(8, "Khoa"), Member(9, "Bình"), Member(10, "Trung"))
 
-    private fun square(people: List<Member>, burning: Boolean, painted: Boolean = false) {
+    private fun square(people: List<Member>, burning: Boolean, painted: Boolean = false, at: String = "04:00") {
         paparazzi.unsafeUpdateConfig(deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 1080))
-        shot { FittedCaveSquare(people, burning, Modifier.fillMaxWidth(), painted = painted) }
+        shot { FittedCaveSquare(people, burning, FIXED.with(LocalTime.parse(at)).toLocalDateTime(), Modifier.fillMaxWidth(), painted = painted) }
     }
 
     @Test fun squareFireBurning() = square(crew, burning = true)
@@ -118,4 +126,42 @@ class ScreensPreviewTest {
     @Test fun squarePaintedTwoAsleep() = square(crew.take(2), burning = false, painted = true)
 
     @Test fun caveSquareSheet() = shot { CaveScreen(cave(fireOn = true), "Hội Tối Cổ Tokyo", 1, NoActions, showSquare = true) }
+
+    // Lửa tắt, mỗi người một việc theo giờ.
+    private fun rest(at: String, people: List<Member>, alarm: String? = null) = shot(at) {
+        CaveScreen(cave(fireOn = false).copy(inside = people, pats = emptyList()), "Hội Tối Cổ Tokyo", 1, NoActions, alarmPreview = alarm)
+    }
+
+    @Test fun restMorning() = rest("07:00", crew)
+
+    @Test fun restNoon() = rest("12:30", crew)
+
+    @Test fun restAfternoon() = rest("15:00", crew)
+
+    @Test fun restEvening() = rest("20:00", crew)
+
+    @Test fun restNight() = rest("02:00", crew)
+
+    @Test fun restOne() = rest("15:00", crew.take(1))
+
+    @Test fun restTwo() = rest("15:00", crew.take(2))
+
+    @Test fun restTen() = rest("15:00", ten)
+
+    @Test fun restTenNight() = rest("02:00", ten)
+
+    @Test fun restAlarm() = rest("02:00", ten, alarm = "Báo thức của bạn: 6:30.\nCòn kịp ngủ 4 tiếng.")
+
+    private fun closedHome(at: String) = shot(at) {
+        val groups = listOf(GroupDto(1, "Hội Tối Cổ Tokyo", "approved", isOwner = false, members = crew))
+        HomeScreen(UiState(Screen.Home, groups = groups, nickname = "Nam", meId = 1), NoActions)
+    }
+
+    @Test fun homeClosedDay() = closedHome("15:00")
+
+    @Test fun homeClosedNight() = closedHome("02:00")
+
+    @Test fun squareDay() = square(crew, burning = false, at = "15:00")
+
+    @Test fun squareDayTen() = square(ten, burning = false, at = "15:00")
 }

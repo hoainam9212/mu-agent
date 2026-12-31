@@ -96,10 +96,12 @@ import vn.vaohang.Member
 import vn.vaohang.PresenceProbe
 import vn.vaohang.R
 import vn.vaohang.VaoHangApp
+import vn.vaohang.core.ActivityRules
+import vn.vaohang.core.Daylight
 import vn.vaohang.core.LightsOut
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneId
+import java.time.LocalDateTime
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -344,8 +346,9 @@ private val Weekdays = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
 @Composable
 private fun NextMatchCard(m: MatchDto) {
     val kickoff = remember(m.kickoff) { runCatching { Instant.parse(m.kickoff) }.getOrNull() } ?: return
-    val local = kickoff.atZone(ZoneId.systemDefault())
-    val left = Duration.between(Instant.now(), kickoff)
+    val now = rememberNow()
+    val local = kickoff.atZone(now.zone)
+    val left = Duration.between(now.toInstant(), kickoff)
     val countdown = when {
         m.status == "LIVE" || left.isNegative -> "Đang đá"
         left.toHours() < 1 -> "còn ${left.toMinutes()} phút"
@@ -385,6 +388,9 @@ private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions) {
     val context = LocalContext.current
     val cave = group.cave
     val open = cave != null && cave.status == "OPEN"
+    val now = rememberNow().toLocalDateTime()
+    // Hang đóng: mỗi người một việc theo giờ trên máy, chỉ để trang trí.
+    val resting = if (open) emptyMap() else ActivityRules.crew(group.members.map { it.id }, now)
     val shape = RoundedCornerShape(24.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape)
@@ -403,10 +409,13 @@ private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions) {
             }
         }
         if (group.status == "pending") return@Column
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            group.members.forEach { Caveman(it.nickname, it.id, width = 46.dp, me = it.id == meId, asleep = !open) }
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = if (open) Alignment.Top else Alignment.Bottom,
+        ) {
+            group.members.forEach { Caveman(it.nickname, it.id, width = 46.dp, me = it.id == meId, activity = resting[it.id]) }
         }
-        if (open && cave != null) {
+        if (open) {
             FireButton("🔥  Vào hang", onClick = { actions.openCave(cave.id) }, pulse = true, modifier = Modifier.fillMaxWidth())
         }
         group.inviteCode?.let { code ->
@@ -498,11 +507,12 @@ private fun ScoreBoard(score: String) {
 @Composable
 private fun FireTimer(until: String?, onExpired: () -> Unit) {
     val end = remember(until) { until?.let { runCatching { Instant.parse(it) }.getOrNull() } } ?: return
-    var now by remember { mutableStateOf(Instant.now()) }
+    val source = LocalNowSource.current
+    var now by remember { mutableStateOf(source().toInstant()) }
     LaunchedEffect(end) {
         while (now.isBefore(end)) {
             delay(1000)
-            now = Instant.now()
+            now = source().toInstant()
         }
         onExpired()
     }
@@ -548,13 +558,14 @@ private fun PatChoice(text: String, onClick: () -> Unit) {
     }
 }
 
-/** Lửa tắt: chỉ hiện giờ báo thức nếu có (nhân vật đã ngủ 💤, không cần thêm chữ). */
+/** Lửa tắt: chỉ hiện giờ báo thức nếu có, không cần thêm chữ. [preview]: câu có sẵn cho ảnh chụp thử. */
 @Composable
-private fun FireOutPanel() {
+private fun FireOutPanel(preview: String?) {
     val context = LocalContext.current
-    val alarm = remember {
+    val now = rememberNow()
+    val alarm = preview ?: remember(now) {
         val app = context.applicationContext as? VaoHangApp
-        app?.let { LightsOut.text(Instant.now(), PresenceProbe(context, it.prefs).nextAlarm(), ZoneId.systemDefault()) }
+        app?.let { LightsOut.text(now.toInstant(), PresenceProbe(context, it.prefs).nextAlarm(), now.zone) }
     }
     alarm ?: return
     Row(
@@ -605,10 +616,12 @@ private fun ChoiceSheet(cave: CaveView, onPick: (Long) -> Unit, onClose: () -> U
 
 /** Xem trước ảnh hang vuông (không tên, không chữ) rồi lưu hoặc gửi sang app khác. */
 @Composable
-private fun SquareSheet(people: List<Member>, burning: Boolean, onClose: () -> Unit) {
+private fun SquareSheet(people: List<Member>, burning: Boolean, now: LocalDateTime, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()
+    // Giữ giờ lúc mở bảng: ảnh lưu ra đúng là ảnh đang nhìn.
+    val openedAt = remember { now }
     var saved by remember { mutableStateOf(false) }
     val canSwitch = remember(people.size, burning) { canSwitchSquare(context, people.size, burning) }
     // Hội nhỏ có ảnh vẽ sẵn: mỗi lần mở chọn ngẫu nhiên ảnh vẽ sẵn hoặc cảnh nhân vật thật.
@@ -624,7 +637,7 @@ private fun SquareSheet(people: List<Member>, burning: Boolean, onClose: () -> U
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             FittedCaveSquare(
-                people, burning, layer = layer, painted = canSwitch && painted,
+                people, burning, openedAt, layer = layer, painted = canSwitch && painted,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -646,7 +659,9 @@ private fun SquareSheet(people: List<Member>, burning: Boolean, onClose: () -> U
 }
 
 @Composable
-fun CaveScreen(cave: CaveView, groupName: String?, meId: Long, actions: UiActions, showSquare: Boolean = false) {
+fun CaveScreen(
+    cave: CaveView, groupName: String?, meId: Long, actions: UiActions, showSquare: Boolean = false, alarmPreview: String? = null,
+) {
     val context = LocalContext.current
     // Không chụp màn hình, không chuyển tiếp ra ngoài.
     DisposableEffect(Unit) {
@@ -672,7 +687,9 @@ fun CaveScreen(cave: CaveView, groupName: String?, meId: Long, actions: UiAction
     }
     val open = cave.status == "OPEN"
     val burning = open && cave.lights.on
-    CaveBackdrop(fireOn = burning, fireY = FIRE_Y) {
+    val now = rememberNow().toLocalDateTime()
+    val daylight = Daylight.at(now.toLocalTime())
+    CaveBackdrop(fireOn = burning, fireY = FIRE_Y, daylight = daylight) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // Sân khấu: đống lửa đặt đúng vệt sáng trên nền hang, cả hội ngồi quanh.
             val fireBase = maxHeight * FIRE_Y
@@ -680,6 +697,8 @@ fun CaveScreen(cave: CaveView, groupName: String?, meId: Long, actions: UiAction
             CampScene(
                 cave.inside, meId, burning, said = if (burning) recentSayings(cave) else emptyMap(),
                 height = SceneHeight, onFloor = floor,
+                resting = if (burning) emptyMap() else ActivityRules.crew(cave.inside.map { it.id }, now),
+                restHalfWidth = maxWidth.value / 2 - 6f, daylight = daylight,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .offset(y = fireBase - SceneHeight / 2 - SceneHeight * 0.19f),
             )
@@ -716,7 +735,7 @@ fun CaveScreen(cave: CaveView, groupName: String?, meId: Long, actions: UiAction
                         }
                     }
                     else -> {
-                        FireOutPanel()
+                        FireOutPanel(alarmPreview)
                         GhostButton("🚪  Ra ngoài thôi!", onClick = { actions.leaveCave(cave.id) }, color = Mute, modifier = Modifier.fillMaxWidth())
                     }
                 }
@@ -724,7 +743,7 @@ fun CaveScreen(cave: CaveView, groupName: String?, meId: Long, actions: UiAction
             if (choosing && burning) {
                 ChoiceSheet(cave, onPick = { id -> actions.pat(cave.id, id); choosing = false }, onClose = { choosing = false })
             }
-            if (squaring) SquareSheet(cave.inside, burning, onClose = { squaring = false })
+            if (squaring) SquareSheet(cave.inside, burning, now, onClose = { squaring = false })
         }
     }
 }
