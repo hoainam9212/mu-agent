@@ -22,6 +22,7 @@ from .providers.budget import RequestBudget
 from .services.cave import CaveService
 from .services.matches import MatchService
 from .services.push_schedule import WebPushService
+from .webpage import add_web_page
 from .webpush import make_sender
 
 log = logging.getLogger(__name__)
@@ -114,6 +115,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.include_router(router)
     app.include_router(admin)
     app.include_router(web_push_router)
+    add_web_page(app)
 
     # Cloud Run giữ riêng một số đường dẫn tận cùng bằng "z" (như /healthz) → dùng /health.
     @app.get("/health")
