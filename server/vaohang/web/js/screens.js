@@ -2,9 +2,10 @@
 
 import { crew, localNow } from './activity.js';
 import { campfire, caveMouth, caveman, caveScene, confetti, nameSeed, recentSayings } from './scene.js';
-import { ask, clay, el, sheet } from './ui.js';
+import { ask, clay, confirmAction, el, sheet } from './ui.js';
 
 const FIRE_MINUTES = 30; // LIGHT_MINUTES trên máy chủ
+const GROUP_NAME_MAX = 60; // như máy chủ
 const DEMO_CREW = [-11, -12, -13, -14].map((id) => ({ id, nickname: '' }));
 
 function person(id, width, options, name) {
@@ -89,11 +90,32 @@ function pushCard(push, actions) {
     !push.on && clay('Bật thông báo', actions.enablePush));
 }
 
+function groupMenu(group, actions) {
+  const leaving = group.status === 'pending'
+    ? ['✖️', 'Huỷ yêu cầu', `Huỷ yêu cầu vào hội "${group.name}"?`, null]
+    : ['🚪', 'Rời hội', `Rời hội "${group.name}"?`,
+      !group.is_owner ? null : group.next_owner ? `${group.next_owner.nickname} sẽ làm chủ hội.` : 'Hội sẽ bị xoá.'];
+  const [icon, leave, question, consequence] = leaving;
+  sheet((close) => {
+    const item = (spec, sign, text, act) => el(spec, { type: 'button', onclick: () => { close(); act(); } },
+      el('i', { 'aria-hidden': 'true' }, sign), el('span', text));
+    return [
+      el('h2', group.name),
+      group.is_owner && item('button.line.plain', '✏️', 'Đổi tên', () => ask('Đổi tên hội', 'Lưu',
+        (name) => actions.renameGroup(group.id, name), { value: group.name, max: GROUP_NAME_MAX })),
+      item('button.line.plain', icon, leave, () => confirmAction(question, consequence, leave, () => actions.leaveGroup(group.id))),
+      group.is_owner && item('button.line.plain.warn', '🗑️', 'Xoá hội', () => confirmAction(`Xoá hội "${group.name}"?`,
+        'Hội mất với tất cả mọi người, không lấy lại được.', 'Xoá hội', () => actions.deleteGroup(group.id))),
+    ].filter(Boolean);
+  });
+}
+
 function groupCard(group, meId, actions) {
   const open = group.cave?.status === 'OPEN';
   const pending = group.status === 'pending';
   const head = el('div.row', caveMouth(open), el('div.grow',
-    el('h2', group.name), el('p', pending ? '⏳ Chờ duyệt' : `👥 ${group.members.length}`)));
+    el('h2', group.name), el('p', pending ? '⏳ Chờ duyệt' : `👥 ${group.members.length}`)),
+  el('button.text.more', { type: 'button', 'aria-label': `Tuỳ chọn hội ${group.name}`, onclick: () => groupMenu(group, actions) }, '⋯'));
   if (pending) return el('section.card.group', head);
   // Hang đóng: mỗi người một việc theo giờ trên máy, chỉ để trang trí.
   const jobs = open ? null : crew(group.members.map((m) => m.id), localNow());
@@ -120,7 +142,7 @@ export function homeScreen(actions) {
       el('header.row', el('div.grow', el('span.kicker.gold', 'VÀO HANG'), el('h1', `Chào ${nickname || 'anh em'} 👋`)),
         el('button.text.refresh', { type: 'button', 'aria-label': 'Tải lại', onclick: actions.refresh }, '↻')),
       ...[match && matchCard(match), push && !push.on && pushCard(push, actions)].filter(Boolean),
-      el('div.pair', clay('＋  Tạo hội', () => ask('Đặt tên hội', 'Tạo hội', actions.createGroup)),
+      el('div.pair', clay('＋  Tạo hội', () => ask('Đặt tên hội', 'Tạo hội', actions.createGroup, { max: GROUP_NAME_MAX })),
         clay('🔑  Nhập mã', () => ask('Mã mời (6 ký tự)', 'Xin vào', actions.joinGroup, { code: true }), { kind: 'stone' })),
       ...(groups === null ? []
         : groups.length ? [el('h3', 'Hội anh em'), ...groups.map((g) => groupCard(g, meId, actions))]

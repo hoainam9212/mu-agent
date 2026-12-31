@@ -7,7 +7,7 @@
 :root {
   color-scheme: dark;
   --black: #0B0908; --deep: #1A1410; --rock: #241D18; --rock-light: #362C25; --edge: #4A3D33; --stone: #5B4535;
-  --ember: #FF9F43; --gold: #F2C200; --red: #DA291C; --red-deep: #7A0E10; --ink: #F7F1E8; --mute: #ADA397;
+  --ember: #FF9F43; --gold: #F2C200; --red: #DA291C; --red-deep: #7A0E10; --ink: #F7F1E8; --mute: #ADA397; --warn: #FF8A7A;
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -36,6 +36,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .pill { background: var(--gold); color: var(--black); font-size: 12px; font-weight: 700; border-radius: 99px; padding: 3px 10px; }
 button.text { min-width: 44px; min-height: 44px; padding: 0 10px; color: var(--mute); }
 button.text.gold { color: var(--gold); font-weight: 700; }
+button.text.warn { color: var(--warn); font-weight: 700; }
 button.text:disabled { opacity: .4; }
 
 /* Nút "đất nặn": có độ dày, bấm vào thì lún xuống. */
@@ -80,6 +81,8 @@ input[type=time] { width: auto; min-width: 112px; min-height: 44px; font-weight:
 .grip { justify-self: center; width: 40px; height: 4px; border-radius: 9px; background: var(--edge); }
 .line { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; border: 1px solid rgb(242 194 0 / .45); text-align: left; }
 .line i { font-size: 20px; }
+.line.plain { min-height: 52px; border-color: var(--edge); font-weight: 600; }
+.line.warn { color: var(--warn); }
 .line:active { background: var(--rock-light); }
 .pat { display: flex; align-items: flex-start; gap: 6px; }
 .pat > div:last-child { min-width: 0; padding: 10px 14px; border-radius: 4px 18px 18px 18px; background: var(--rock-light); overflow-wrap: anywhere; }
@@ -197,6 +200,7 @@ input[type=time] { width: auto; min-width: 112px; min-height: 44px; font-weight:
 .invite { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; background: rgb(11 9 8 / .5); }
 .invite strong { display: block; color: var(--gold); font: 800 28px/1.2 Display, monospace; letter-spacing: 4px; user-select: text; -webkit-user-select: text; }
 .invite .clay, .group .row .clay { width: auto; flex: none; }
+.more { align-self: flex-start; flex: none; margin: -10px -12px 0 -8px; font-size: 26px; line-height: 1; }
 .name { overflow-wrap: anywhere; }
 .empty { display: grid; justify-items: center; padding-top: 12px; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 99px; background: rgb(11 9 8 / .5); }

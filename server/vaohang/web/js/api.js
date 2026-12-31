@@ -24,11 +24,15 @@ const FRIENDLY = {
   group_full: 'Hội đã đủ 10 người.',
 };
 
+// Hội đã xoá, mình đã rời, hoặc người xin vào đã rút: không phải lỗi, chỉ cần về màn chính tải lại.
+const GONE = ['cave_not_found', 'not_member', 'group_not_found', 'not_owner', 'no_request', 'conflict'];
+
 export class ApiError extends Error {
   constructor(status, detail) {
     super(status ? FRIENDLY[detail] || `Có lỗi (${status}). Thử lại sau.` : 'Không kết nối được máy chủ.');
     this.status = status;
     this.detail = detail;
+    this.gone = GONE.includes(detail);
   }
 }
 
@@ -56,6 +60,9 @@ export const api = {
   groups: () => call('GET', '/v1/groups'),
   createGroup: (name) => call('POST', '/v1/groups', { name }),
   joinGroup: (code) => call('POST', '/v1/groups/join', { invite_code: code }),
+  renameGroup: (id, name) => call('PATCH', `/v1/groups/${id}`, { name }),
+  leaveGroup: (id) => call('DELETE', `/v1/groups/${id}/members/me`),
+  deleteGroup: (id) => call('DELETE', `/v1/groups/${id}`),
   approve: (groupId, userId) => call('POST', `/v1/groups/${groupId}/members/${userId}/approve`),
   nextMatch: () => call('GET', '/v1/matches/next'),
   cave: (id) => call('GET', `/v1/caves/${id}`),

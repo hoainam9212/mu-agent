@@ -54,15 +54,25 @@ export function message(text) {
   document.querySelector('.shade.message button').focus();
 }
 
-export function ask(label, confirm, onConfirm, { code = false } = {}) {
+/** Hỏi lại một lần trước việc không quay lại được. Nút xác nhận mang tên việc đó, không phải "OK". */
+export function confirmAction(title, consequence, action, onConfirm) {
+  overlay('center', (close) => el('div.dialog', { role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title },
+    el('h2', title), consequence && el('p', consequence),
+    el('div.row.end', el('button.text', { type: 'button', onclick: close }, 'Thôi'),
+      el('button.text.warn', { type: 'button', onclick: () => { close(); onConfirm(); } }, action))));
+  document.querySelector('.shade .dialog button').focus();
+}
+
+/** Hộp nhập một dòng. `value` là chữ đang có: phải đổi khác đi mới bấm được. */
+export function ask(label, confirm, onConfirm, { code = false, value = '', max = 40 } = {}) {
   overlay('center', (close) => {
     const ok = el('button.text.gold', { type: 'submit', disabled: true }, confirm);
     const input = el(`input${code ? '.code' : ''}`, {
-      type: 'text', maxLength: code ? 6 : 40, autocomplete: 'off', spellcheck: false, 'aria-label': label,
+      type: 'text', value, maxLength: code ? 6 : max, autocomplete: 'off', spellcheck: false, 'aria-label': label,
       autocapitalize: code ? 'characters' : 'sentences',
       oninput: () => {
         if (code) input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-        ok.disabled = code ? input.value.length !== 6 : !input.value.trim();
+        ok.disabled = code ? input.value.length !== 6 : !input.value.trim() || input.value.trim() === value;
       },
     });
     const form = el('form.dialog', {

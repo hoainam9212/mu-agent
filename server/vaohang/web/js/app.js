@@ -29,11 +29,19 @@ async function run(task) {
   try {
     await task();
   } catch (error) {
-    if (!signedOut(error)) message(error.name === 'Error' && error.status !== undefined ? error.message : 'Có lỗi. Thử lại sau.');
+    if (signedOut(error)) return;
+    if (error.gone) await backHome();
+    else message(error.name === 'Error' && error.status !== undefined ? error.message : 'Có lỗi. Thử lại sau.');
   } finally {
     busy = false;
     busyBar.hidden = true;
   }
+}
+
+/** Như `run`, nhưng đang dở việc khác thì đợi: người dùng đã xác nhận rồi, đừng lặng lẽ bỏ qua. */
+function runNext(task) {
+  if (busy) setTimeout(() => runNext(task), 200);
+  else run(task);
 }
 
 /** Máy chủ không còn nhận tài khoản này: về màn đăng ký. */
@@ -55,6 +63,9 @@ const home = homeScreen({
     await load();
     message('Đã gửi xin vào hội. Đợi chủ hội duyệt nhé.');
   }),
+  renameGroup: (id, name) => runNext(async () => { await api.renameGroup(id, name); await load(); }),
+  leaveGroup: (id) => runNext(async () => { await api.leaveGroup(id); await load(); }),
+  deleteGroup: (id) => runNext(async () => { await api.deleteGroup(id); await load(); }),
   approve: (groupId, userId) => run(async () => { await api.approve(groupId, userId); await load(); }),
   openCave: (id) => run(() => openCave(id)),
   shareCode,
@@ -65,9 +76,13 @@ const home = homeScreen({
 
 const drawHome = () => home.update({ nickname: account.nickname, meId: account.userId, groups, match, push });
 
+let loads = 0;
+
 async function load() {
+  const turn = ++loads;
   // Trận tới và thẻ thông báo: lỗi thì bỏ qua, không chặn danh sách hội.
   const [g, m, p] = await Promise.all([api.groups(), api.nextMatch().catch(() => null), pushState().catch(() => push)]);
+  if (turn !== loads) return; // đã có lần tải mới hơn, đừng để hội vừa xoá hiện lại
   groups = g;
   match = m;
   // Chưa bật thì lựa chọn mới chỉ nằm trên trang: giữ lại, đừng để lần tải này xoá mất.
@@ -79,6 +94,15 @@ function goHome() {
   drawHome();
   show(home);
   run(load);
+}
+
+/** Hội không còn (bị xoá, hoặc mình đã rời): lặng lẽ về màn chính với danh sách mới. */
+async function backHome() {
+  if (screen !== home) {
+    drawHome();
+    show(home);
+  }
+  await load().catch(signedOut);
 }
 
 async function shareCode(group) {
@@ -121,7 +145,7 @@ async function openCave(id, first = api.cave) {
     if (turn === latest && screen === here) apply(next);
   }
   async function refresh() {
-    if (!busy) await change(api.cave).catch(signedOut);
+    if (!busy) await change(api.cave).catch((error) => signedOut(error) || (error.gone && screen === here && backHome()));
   }
   here.refresh = refresh;
   show(here);
