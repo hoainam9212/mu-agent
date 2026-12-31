@@ -35,6 +35,9 @@ class ScreensPreviewTest {
         override fun createGroup(name: String) {}
         override fun joinGroup(code: String) {}
         override fun approve(groupId: Long, userId: Long) {}
+        override fun renameGroup(groupId: Long, name: String) {}
+        override fun leaveGroup(groupId: Long) {}
+        override fun deleteGroup(groupId: Long) {}
         override fun openCave(caveId: Long) {}
         override fun enterCave(caveId: Long) {}
         override fun refreshCaveQuietly(caveId: Long) {}
@@ -160,6 +163,33 @@ class ScreensPreviewTest {
     @Test fun homeClosedDay() = closedHome("15:30")
 
     @Test fun homeClosedNight() = closedHome("02:00")
+
+    // Menu hội: đổi tên, rời, xoá. Tên dài nhất 60 ký tự, hội đủ 10 người.
+    private fun manage(menuOf: Long? = null, task: Pair<Long, GroupTask>? = null) = shot("15:30") {
+        val groups = listOf(
+            GroupDto(
+                1, "Hội Anh Em Tối Cổ Yêu MU Từ Thời Sir Alex Đến Giờ Vẫn Lì Đòn", "approved", isOwner = true, members = ten,
+                inviteCode = "QXGEGT", nextOwner = ten[1],
+            ),
+            GroupDto(2, "Hội cấp 3", "approved", isOwner = false, members = crew.take(3)),
+            GroupDto(3, "Hội công ty", "pending", isOwner = false),
+        )
+        HomeScreen(UiState(Screen.Home, groups = groups, nickname = "Nam", meId = 1), NoActions, menuOf, task)
+    }
+
+    @Test fun groupCards() = manage()
+
+    @Test fun groupMenuOwner() = manage(menuOf = 1)
+
+    @Test fun groupMenuMember() = manage(menuOf = 2)
+
+    @Test fun groupMenuPending() = manage(menuOf = 3)
+
+    @Test fun groupRename() = manage(task = 1L to GroupTask.RENAME)
+
+    @Test fun groupLeaveOwner() = manage(task = 1L to GroupTask.LEAVE)
+
+    @Test fun groupDelete() = manage(task = 1L to GroupTask.DELETE)
 
     @Test fun squareDay() = square(crew, burning = false, at = "15:30")
 

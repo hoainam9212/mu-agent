@@ -34,6 +34,8 @@ data class GroupDto(
     val cave: CaveRef? = null,
     @SerialName("invite_code") val inviteCode: String? = null,
     val pending: List<Member> = emptyList(),
+    /** Chủ hội rời thì người này lên thay; null là hội sẽ bị xoá. Máy chủ chỉ gửi cho chủ hội. */
+    @SerialName("next_owner") val nextOwner: Member? = null,
 )
 
 @Serializable data class Lights(val on: Boolean, val until: String? = null, @SerialName("fixture_id") val fixtureId: Long? = null)
@@ -66,6 +68,10 @@ data class MatchDto(
 )
 
 class ApiException(val code: Int, val detail: String) : Exception(detail) {
+    /** Hội đã xoá, mình đã rời, hoặc người xin vào đã rút: không phải lỗi, chỉ cần về màn chính tải lại. */
+    val gone: Boolean
+        get() = detail in setOf("cave_not_found", "not_member", "group_not_found", "not_owner", "no_request", "conflict")
+
     /** Lời giải thích cho người dùng. */
     val friendly: String
         get() = when (detail) {
@@ -126,6 +132,18 @@ class Api(private val baseUrl: String, private val prefs: Prefs) {
 
     suspend fun joinGroup(code: String) {
         call("POST", "/v1/groups/join", buildJsonObject { put("invite_code", code.trim().uppercase()) })
+    }
+
+    suspend fun renameGroup(groupId: Long, name: String) {
+        call("PATCH", "/v1/groups/$groupId", buildJsonObject { put("name", name) })
+    }
+
+    suspend fun leaveGroup(groupId: Long) {
+        call("DELETE", "/v1/groups/$groupId/members/me")
+    }
+
+    suspend fun deleteGroup(groupId: Long) {
+        call("DELETE", "/v1/groups/$groupId")
     }
 
     suspend fun approve(groupId: Long, userId: Long) {

@@ -29,6 +29,9 @@ interface UiActions {
     fun createGroup(name: String)
     fun joinGroup(code: String)
     fun approve(groupId: Long, userId: Long)
+    fun renameGroup(groupId: Long, name: String)
+    fun leaveGroup(groupId: Long)
+    fun deleteGroup(groupId: Long)
     fun openCave(caveId: Long)
     fun enterCave(caveId: Long)
     fun refreshCaveQuietly(caveId: Long)
@@ -72,13 +75,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
             try {
                 block()
             } catch (e: ApiException) {
-                _state.update { it.copy(message = e.friendly) }
+                if (e.gone) backHome() else _state.update { it.copy(message = e.friendly) }
             } catch (e: Exception) {
                 _state.update { it.copy(message = "Không kết nối được máy chủ.") }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
         }
+    }
+
+    /** Hội không còn (bị xoá, hoặc mình đã rời): lặng lẽ về màn chính với danh sách mới. */
+    private suspend fun backHome() {
+        _state.update { it.copy(screen = Screen.Home, cave = null) }
+        runCatching { loadGroups() }
     }
 
     fun dismissMessage() = _state.update { it.copy(message = null) }
@@ -120,6 +129,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
         loadGroups()
     }
 
+    override fun renameGroup(groupId: Long, name: String) = launchTask {
+        api.renameGroup(groupId, name)
+        loadGroups()
+    }
+
+    override fun leaveGroup(groupId: Long) = launchTask {
+        api.leaveGroup(groupId)
+        loadGroups()
+    }
+
+    override fun deleteGroup(groupId: Long) = launchTask {
+        api.deleteGroup(groupId)
+        loadGroups()
+    }
+
     /** Mở từ thông báo: "enter" thì vào hang luôn (người dùng đã bấm Vào hang), còn lại chỉ xem. */
     fun openFromNotification(caveId: Long, screen: String, source: String) {
         prefs.touch()
@@ -141,7 +165,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
     /** Tải lại màn hang định kỳ để thấy anh em mới vào và câu vỗ vai mới; lỗi mạng thì im lặng. */
     override fun refreshCaveQuietly(caveId: Long) {
         viewModelScope.launch {
-            val cave = runCatching { api.cave(caveId) }.getOrNull() ?: return@launch
+            val cave = runCatching { api.cave(caveId) }.getOrElse { e ->
+                if (e is ApiException && e.gone && _state.value.screen == Screen.Cave(caveId)) backHome()
+                return@launch
+            }
             _state.update { if (it.screen == Screen.Cave(caveId)) it.copy(cave = cave) else it }
         }
     }

@@ -12,6 +12,7 @@ ORDER = [
     "squarePaintedFive", "squarePaintedTwoAsleep",
     "restMorning", "restNoon", "restAfternoon", "restEvening", "restNight", "restOne", "restTwo", "restTen", "restTenNight",
     "restAlarm", "homeClosedDay", "homeClosedNight", "squareDay", "squareDayTen",
+    "groupCards", "groupMenuOwner", "groupMenuMember", "groupMenuPending", "groupRename", "groupLeaveOwner", "groupDelete",
 ]
 WIDTH = 540
 

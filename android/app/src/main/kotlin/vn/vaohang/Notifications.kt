@@ -16,6 +16,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import kotlinx.coroutines.CancellationException
 import vn.vaohang.core.Copy
 import vn.vaohang.ui.MainActivity
 import java.time.Duration
@@ -95,6 +96,14 @@ class DeferredNotificationWorker(context: Context, params: WorkerParameters) : C
     override suspend fun doWork(): Result {
         val caveId = inputData.getLong("cave_id", 0)
         val screen = inputData.getString("screen") ?: "cave"
+        // Từ lúc hẹn tới giờ có thể đã rời hội hoặc hội bị xoá: thôi không báo. Không hỏi được máy chủ thì cứ báo.
+        try {
+            (applicationContext as VaoHangApp).api.cave(caveId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ApiException && e.gone) return Result.success()
+        }
         Notifications.show(
             applicationContext,
             inputData.getInt("id", 1),

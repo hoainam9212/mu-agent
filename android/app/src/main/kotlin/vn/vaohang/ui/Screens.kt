@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -82,6 +83,8 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -111,6 +114,12 @@ import kotlinx.coroutines.launch
 
 /** Thời gian lửa cháy sau mỗi trận không thắng (LIGHT_MINUTES trên máy chủ). */
 private const val FIRE_MINUTES = 30
+
+/** Tên hội dài nhất, như máy chủ. */
+private const val GROUP_NAME_MAX = 60
+
+/** Chữ của việc không quay lại được (xoá, rời). */
+private val Warn = Color(0xFFFF8A7A)
 
 @Composable
 fun App(vm: AppViewModel) {
@@ -232,9 +241,16 @@ private fun caveFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Ink, unfocusedTextColor = Ink, cursorColor = Gold,
 )
 
+/** Cắt cho vừa độ dài mà không chém đôi emoji ở cuối. */
+private fun String.fit(max: Int): String = take(max).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+
+/** Hộp nhập một dòng. [initial] là chữ đang có: phải đổi khác đi mới bấm được. */
 @Composable
-private fun TextDialog(label: String, confirm: String, code: Boolean = false, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf("") }
+private fun TextDialog(
+    label: String, confirm: String, code: Boolean = false, initial: String = "", max: Int = 40,
+    onDismiss: () -> Unit, onConfirm: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = RockLight,
@@ -242,7 +258,7 @@ private fun TextDialog(label: String, confirm: String, code: Boolean = false, on
         text = {
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = if (code) it.uppercase().filter(Char::isLetterOrDigit).take(6) else it.take(40) },
+                onValueChange = { text = if (code) it.uppercase().filter(Char::isLetterOrDigit).take(6) else it.fit(max) },
                 singleLine = true, colors = caveFieldColors(),
                 textStyle = androidx.compose.ui.text.TextStyle(
                     fontSize = if (code) 24.sp else 18.sp, letterSpacing = if (code) 6.sp else 0.sp,
@@ -254,12 +270,43 @@ private fun TextDialog(label: String, confirm: String, code: Boolean = false, on
             )
         },
         confirmButton = {
-            TextButton(enabled = if (code) text.length == 6 else text.isNotBlank(), onClick = { onConfirm(text) }) {
+            TextButton(enabled = if (code) text.length == 6 else text.isNotBlank() && text.trim() != initial, onClick = { onConfirm(text.trim()) }) {
                 Text(confirm, color = Gold, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Thôi", color = Mute) } },
     )
+}
+
+/** Hỏi lại một lần trước việc không quay lại được. Nút xác nhận mang tên việc đó, không phải "OK". */
+@Composable
+private fun ConfirmDialog(title: String, consequence: String?, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = RockLight,
+        title = { Text(title, color = Ink, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 27.sp) },
+        text = consequence?.let { { Text(it, color = Ink, fontSize = 16.sp) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = Warn, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Thôi", color = Mute) } },
+    )
+}
+
+/** Bảng trượt từ đáy màn hình; chạm nền là đóng. */
+@Composable
+private fun BottomSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onClose)) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Rock)
+                // Chặn chạm xuyên xuống lớp nền (chạm nền là đóng).
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .navigationBarsPadding().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(RoundedCornerShape(50)).background(RockEdge))
+            content()
+        }
+    }
 }
 
 // ---- Chào mừng -----------------------------------------------------------------------------
@@ -383,8 +430,56 @@ private fun NextMatchCard(m: MatchDto) {
     }
 }
 
+enum class GroupTask { RENAME, LEAVE, DELETE }
+
 @Composable
-private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions) {
+private fun MenuItem(icon: String, text: String, color: Color = Ink, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(1.dp, RockEdge, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(icon, fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics {})
+        Spacer(Modifier.width(12.dp))
+        Text(text, color = color, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun GroupMenu(group: GroupDto, onPick: (GroupTask) -> Unit, onClose: () -> Unit) = BottomSheet(onClose) {
+    Text(group.name, color = Ink, fontSize = 22.sp, lineHeight = 26.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold)
+    if (group.isOwner) MenuItem("✏️", "Đổi tên") { onPick(GroupTask.RENAME) }
+    if (group.status == "pending") MenuItem("✖️", "Huỷ yêu cầu") { onPick(GroupTask.LEAVE) }
+    else MenuItem("🚪", "Rời hội") { onPick(GroupTask.LEAVE) }
+    if (group.isOwner) MenuItem("🗑️", "Xoá hội", Warn) { onPick(GroupTask.DELETE) }
+}
+
+@Composable
+private fun GroupTaskDialog(group: GroupDto, task: GroupTask, actions: UiActions, onClose: () -> Unit) {
+    when (task) {
+        GroupTask.RENAME -> TextDialog("Đổi tên hội", "Lưu", initial = group.name, max = GROUP_NAME_MAX, onDismiss = onClose) {
+            actions.renameGroup(group.id, it); onClose()
+        }
+        GroupTask.LEAVE -> {
+            val pending = group.status == "pending"
+            ConfirmDialog(
+                if (pending) "Huỷ yêu cầu vào hội \"${group.name}\"?" else "Rời hội \"${group.name}\"?",
+                when {
+                    !group.isOwner -> null
+                    group.nextOwner != null -> "${group.nextOwner.nickname} sẽ làm chủ hội."
+                    else -> "Hội sẽ bị xoá."
+                },
+                if (pending) "Huỷ yêu cầu" else "Rời hội", onDismiss = onClose,
+            ) { actions.leaveGroup(group.id); onClose() }
+        }
+        GroupTask.DELETE -> ConfirmDialog(
+            "Xoá hội \"${group.name}\"?", "Hội mất với tất cả mọi người, không lấy lại được.", "Xoá hội", onDismiss = onClose,
+        ) { actions.deleteGroup(group.id); onClose() }
+    }
+}
+
+@Composable
+private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions, menuEnabled: Boolean, onMenu: () -> Unit) {
     val context = LocalContext.current
     val cave = group.cave
     val open = cave != null && cave.status == "OPEN"
@@ -406,6 +501,12 @@ private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions) {
                 Text(group.name, color = Ink, fontSize = 22.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold)
                 if (group.status == "pending") Text("⏳ Chờ duyệt", color = Mute, fontSize = 14.sp)
                 else Text("👥 ${group.members.size}", color = Mute, fontSize = 14.sp)
+            }
+            TextButton(
+                onClick = onMenu, enabled = menuEnabled, contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.align(Alignment.Top).offset(x = 10.dp, y = (-10).dp).size(48.dp),
+            ) {
+                Text("⋯", color = Mute, fontSize = 26.sp, modifier = Modifier.clearAndSetSemantics { contentDescription = "Tuỳ chọn hội ${group.name}" })
             }
         }
         if (group.status == "pending") return@Column
@@ -446,10 +547,14 @@ private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions) {
     }
 }
 
+/** [menuOf], [task]: mở sẵn menu hoặc hộp hỏi của một hội, cho ảnh chụp thử. */
 @Composable
-fun HomeScreen(state: UiState, actions: UiActions) {
+fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: Pair<Long, GroupTask>? = null) {
     var creating by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(menuOf) }
+    var asking by remember { mutableStateOf(task) }
+    BackHandler(enabled = menu != null) { menu = null }
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CaveDeep, CaveBlack))).systemBarsPadding(),
         contentPadding = PaddingValues(20.dp),
@@ -482,10 +587,17 @@ fun HomeScreen(state: UiState, actions: UiActions) {
             }
         } else {
             item { SectionTitle("Hội anh em") }
-            items(state.groups, key = { it.id }) { GroupCard(it, state.meId, actions) }
+            items(state.groups, key = { it.id }) { GroupCard(it, state.meId, actions, menuEnabled = !state.busy) { menu = it.id } }
         }
     }
-    if (creating) TextDialog("Đặt tên hội", "Tạo hội", onDismiss = { creating = false }) { actions.createGroup(it); creating = false }
+    // Tìm lại theo id: hội vừa biến mất khỏi danh sách thì menu cũng tự đóng.
+    state.groups.firstOrNull { it.id == menu }?.let { group ->
+        GroupMenu(group, onPick = { asking = group.id to it; menu = null }, onClose = { menu = null })
+    }
+    asking?.let { (id, what) ->
+        state.groups.firstOrNull { it.id == id }?.let { GroupTaskDialog(it, what, actions, onClose = { asking = null }) }
+    }
+    if (creating) TextDialog("Đặt tên hội", "Tạo hội", max = GROUP_NAME_MAX, onDismiss = { creating = false }) { actions.createGroup(it); creating = false }
     if (joining) TextDialog("Mã mời (6 ký tự)", "Xin vào", code = true, onDismiss = { joining = false }) {
         actions.joinGroup(it); joining = false
     }
@@ -594,23 +706,11 @@ private fun recentSayings(cave: CaveView): Map<Long, String> {
 }
 
 @Composable
-private fun ChoiceSheet(cave: CaveView, onPick: (Long) -> Unit, onClose: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onClose)) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Rock)
-                // Chặn chạm xuyên xuống lớp nền (chạm nền là đóng).
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .navigationBarsPadding().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).clip(RoundedCornerShape(50)).background(RockEdge))
-            cave.choices.forEach { c -> PatChoice(c.text) { onPick(c.id) } }
-            if (cave.pats.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                cave.pats.asReversed().forEach { PatBubble(it.from, it.text) }
-            }
-        }
+private fun ChoiceSheet(cave: CaveView, onPick: (Long) -> Unit, onClose: () -> Unit) = BottomSheet(onClose) {
+    cave.choices.forEach { c -> PatChoice(c.text) { onPick(c.id) } }
+    if (cave.pats.isNotEmpty()) {
+        Spacer(Modifier.height(4.dp))
+        cave.pats.asReversed().forEach { PatBubble(it.from, it.text) }
     }
 }
 
