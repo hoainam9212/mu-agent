@@ -1,5 +1,18 @@
 # Bàn giao giữa các phiên (cập nhật 31/12/2026, đêm)
 
+## Bản 0.2.3: năm việc cho dễ dùng hơn (31/12/2026, nhánh `claude/gracious-goodall-q3nog8`, chờ duyệt chữ, chưa gộp)
+Gồm cả 0.2.2. Lấy từ mục 1 của `docs/DANH-GIA-TRAI-NGHIEM.md`. Không đổi cấu trúc database.
+- **Màn chính tự tải lại mỗi 15 giây** khi đang hiện (web, Android). Web chỉ vẽ lại khi có gì mới.
+- **Báo chủ hội khi có người xin vào:** tin mới `join_request` (`group_id`, `group_name`, `from_name`). Android: đang thức báo ngay, không thì
+  để sáng. Web "Báo luôn": báo ngay; "Để sáng báo": chỉ báo từ giờ báo sáng tới 22:00, đêm thì bỏ (mở app là thấy). APK cũ bỏ qua tin này.
+- **Rủ anh em:** không gọi được ai thì trả `recipients: 0` và không tính lượt.
+- **Lời mời kèm link** `<máy chủ>/#ma=<mã>`. Trên iPhone chưa cài: màn hướng dẫn hiện mã và nút Chép (app cài xong không đọc được link).
+  Đã cài hoặc máy khác: mở sẵn hộp nhập mã đã điền. App Android chưa tự mở từ link này, link mở trong trình duyệt.
+- **Mở app khi mạng chậm:** hiện danh sách hội lần trước (lưu trên máy). Mất mạng: thẻ "Mất kết nối" + "Thử lại", không bật hộp báo lỗi.
+- **Chưa có hội:** hai nút Tạo hội / Nhập mã lên đầu, trận tới và thông báo xuống dưới.
+
+Chưa thử: thông báo `join_request` thật qua FCM và Apple, link mời trong Zalo/Messenger, máy thật. Ảnh: `web-0.2.3.jpg`, `40`–`42`.
+
 ## Bản 0.2.2: đổi tên, rời, xoá hội (31/12/2026, đã gộp vào nhánh chính, chưa deploy)
 Menu "⋯" ở góc thẻ hội, Android và web cùng chữ, cùng cách xếp.
 

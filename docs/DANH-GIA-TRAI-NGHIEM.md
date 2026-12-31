@@ -1,7 +1,9 @@
 # Đánh giá trải nghiệm (31/12/2026, bản 0.2.2)
 
 Cách làm: chạy máy chủ tạm với trận giả lập, đi hết các luồng trên bản web bằng Chromium giả lập iPhone (390×844 và 375×667).
-Android xem qua ảnh Paparazzi và code. Chưa sửa gì theo bản này: chờ chủ dự án chọn.
+Android xem qua ảnh Paparazzi và code.
+
+**Bản 0.2.3 đã làm năm việc ở mục 1** (dòng 1–6 của bảng). Các dòng còn lại chờ chủ dự án chọn.
 
 ## 1. Năm việc đáng làm nhất
 
