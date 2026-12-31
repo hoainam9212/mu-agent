@@ -187,6 +187,10 @@ input[type=time] { width: auto; min-width: 112px; min-height: 44px; font-weight:
 .match h2 { font-size: 28px; white-space: pre-wrap; }
 .match p, .match .kicker { color: rgb(255 255 255 / .85); }
 .match .ball { position: absolute; right: -36px; top: 50%; translate: 0 -50%; font-size: 96px; line-height: 1; opacity: .1; }
+.offline h2 { font-size: 18px; }
+.offline .clay { width: auto; flex: none; }
+.ghost { height: 150px; opacity: .5; animation: ghost 1s ease-in-out infinite alternate; }
+@keyframes ghost { to { opacity: .2; } }
 .group.open { border-color: transparent; background: linear-gradient(#3A1411, var(--rock)) padding-box, linear-gradient(135deg, var(--red), var(--ember), var(--gold)) border-box; }
 .mouth { width: 84px; height: 70px; flex: none; }
 .flick { transform-origin: 50% 97%; animation: flick .6s linear infinite alternate; }
@@ -202,6 +206,7 @@ input[type=time] { width: auto; min-width: 112px; min-height: 44px; font-weight:
 .invite .clay, .group .row .clay { width: auto; flex: none; }
 .more { align-self: flex-start; flex: none; margin: -10px -12px 0 -8px; font-size: 26px; line-height: 1; }
 .name { overflow-wrap: anywhere; }
+.card.offline { display: flex; padding: 12px 18px; }
 .empty { display: grid; justify-items: center; padding-top: 12px; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 99px; background: rgb(11 9 8 / .5); }
 .choice button { min-height: 44px; border-radius: 99px; color: var(--mute); font-weight: 600; }

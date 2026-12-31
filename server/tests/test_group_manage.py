@@ -152,14 +152,15 @@ def test_delete_removes_everything_of_the_group_and_nothing_else(client, clock, 
     a, b, c = web_user(client, "A"), web_user(client, "B"), web_user(client, "C", mode="morning")
     g = make_group(a, b, c)
     other = make_group(b, a, c)
-    result(client, 0, 1)
+    fixture = result(client, 0, 1)
     caves = {x["id"]: x["cave"]["id"] for x in groups(a)}
     for cid in caves.values():
         for u in (a, b):
             u.post(f"/v1/caves/{cid}/enter")
         choice = a.get(f"/v1/caves/{cid}").json()["choices"][0]["id"]
         assert a.post(f"/v1/caves/{cid}/pats", json={"line_id": choice}).status_code == 200
-        assert a.post(f"/v1/caves/{cid}/invite").status_code == 200
+        c.post("/v1/presence", json={"fixture_id": fixture, "state": "awake"})
+        assert a.post(f"/v1/caves/{cid}/invite").json() == {"recipients": 1}
     group_rows = (Group, GroupMember, Cave, LightWindow, Membership, Pat, Invite, ScheduledPush)
     before = {m: count(container, m) for m in group_rows}
     shared = {m: count(container, m) for m in (User, Fixture, PatLine)}
@@ -228,3 +229,42 @@ def test_name_limits(client, name, ok):
     assert a.patch(f"/v1/groups/{g['id']}", json={"name": name}).status_code == (200 if ok else 422)
     assert groups(a)[0]["name"] == (name.strip() if ok else "Hội")
     assert a.post("/v1/groups", json={"name": name}).status_code == (200 if ok else 422)
+
+
+# ---- Có người xin vào, và rủ anh em ------------------------------------------------------------------
+
+
+def test_owner_hears_about_a_join_request_once(client, container):
+    a, b, c = Api(client, "A"), Api(client, "B"), Api(client, "C")
+    g = make_group(a, c)
+    container.notifier.sent.clear()
+    join(b, g)
+    join(b, g)  # gửi lại
+    assert list(container.notifier.sent) == [
+        (a.id, {"kind": "join_request", "group_id": str(g["id"]), "group_name": "Hội", "from_name": "B"})]
+
+
+@pytest.mark.parametrize("mode, hour_utc, heard", [
+    ("now", 18, True), ("morning", 18, False),  # 01:00 giờ VN
+    ("morning", 23, False), ("morning", 0, True), ("morning", 14, True), ("morning", 15, False),  # 06, 07, 21, 22 giờ
+])
+def test_join_request_on_the_web_respects_the_night(client, clock, servers, mode, hour_utc, heard):
+    a = web_user(client, "A", mode=mode)
+    g = make_group(a)
+    clock.set(clock.now().replace(hour=hour_utc))
+    join(Api(client, "B"), g)
+    assert servers.inbox(a.phone) == ([{
+        "title": "B xin vào hội 🙋", "body": "Hội: vào duyệt cho anh em nhé.", "url": "/", "tag": f"join-{g['id']}",
+    }] if heard else [])
+
+
+def test_invite_reaching_nobody_can_be_sent_again(client):
+    a, b = Api(client, "A"), Api(client, "B")
+    make_group(a, b)
+    fixture = result(client, 0, 1)
+    cid = cave_id(a)
+    a.post(f"/v1/caves/{cid}/enter")
+    assert a.post(f"/v1/caves/{cid}/invite").json() == {"recipients": 0}
+    b.post("/v1/presence", json={"fixture_id": fixture, "state": "awake"})
+    assert a.post(f"/v1/caves/{cid}/invite").json() == {"recipients": 1}
+    assert a.post(f"/v1/caves/{cid}/invite").json()["detail"] == "already_invited"

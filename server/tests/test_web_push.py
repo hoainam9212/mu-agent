@@ -104,6 +104,9 @@ def make_group(owner, *others):
     for u in others:
         u.post("/v1/groups/join", json={"invite_code": g["invite_code"]})
         owner.post(f"/v1/groups/{g['id']}/members/{u.id}/approve")
+    web_push = owner.client.app.state.container.web_push
+    if web_push.enabled:
+        web_push.sender.session.calls.clear()  # bỏ tin "có người xin vào": từng test chỉ xem tin của mình
     return g
 
 

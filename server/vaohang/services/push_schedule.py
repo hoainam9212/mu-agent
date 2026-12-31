@@ -36,6 +36,7 @@ DEFAULT_MODE, DEFAULT_MORNING, DEFAULT_TIMEZONE = MORNING, "07:00", "Asia/Ho_Chi
 MAX_DEVICES = 5
 MAX_LATE = timedelta(hours=6)  # "Đêm qua…" mà tới buổi chiều thì lạc lõng
 NIGHT_BEFORE_HOUR = 6  # nhắc trận bóng lăn 00:00–05:59, như ReminderRule của app
+EVENING = "22:00"  # người chọn "Để sáng báo": sau giờ này không báo cả tin ban ngày
 TTL_LONG, TTL_SHORT = 6 * 3600, 30 * 60
 DEFERRABLE = ("cave_lights_on", "cave_exit")
 
@@ -150,10 +151,16 @@ class WebPushService:
             if prefs.mode == MORNING:
                 if kind in DEFERRABLE:
                     self._schedule(db, user.id, data, next_morning(self.clock.now(), prefs.morning_time, tz))
-                return
+                # Có người xin vào hội: ban ngày thì báo, đêm thì thôi (mở app là thấy).
+                if kind != "join_request" or not self._daytime(prefs.morning_time, tz):
+                    return
             if kind == "match_reminder" and copy.utc(data["kickoff"]).astimezone(tz).hour >= NIGHT_BEFORE_HOUR:
                 return
             self._deliver(db, user.id, data, deferred=False, tz=tz)
+
+    def _daytime(self, morning_time: str, tz: ZoneInfo) -> bool:
+        local = self.clock.now().replace(tzinfo=timezone.utc).astimezone(tz)
+        return morning_time <= f"{local:%H:%M}" < EVENING
 
     def _schedule(self, db: Session, user_id: int, data: dict, due: datetime) -> None:
         cave_id = int(data["cave_id"])
@@ -218,7 +225,9 @@ class WebPushService:
             message["url"] = f"/#cave={cave_id}&source={'invite' if kind == 'cave_invite' else 'notification'}"
         if kind in DEFERRABLE:
             message["tag"] = f"cave-{cave_id}"  # tin mới của hang thay tin cũ
-        ttl = TTL_LONG if kind in DEFERRABLE else TTL_SHORT
+        if kind == "join_request":
+            message["tag"] = f"join-{data['group_id']}"
+        ttl = TTL_LONG if kind in (*DEFERRABLE, "join_request") else TTL_SHORT
         gone = []
         for sub in list(db.scalars(select(WebPushSubscription).where(WebPushSubscription.user_id == user_id))):
             if self.sender.send(sub.endpoint, sub.p256dh, sub.auth, message, ttl) == "gone":

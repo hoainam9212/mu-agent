@@ -32,6 +32,7 @@ class ScreensPreviewTest {
     private object NoActions : UiActions {
         override fun home() {}
         override fun refreshGroups() {}
+        override fun refreshGroupsQuietly() {}
         override fun createGroup(name: String) {}
         override fun joinGroup(code: String) {}
         override fun approve(groupId: Long, userId: Long) {}
@@ -190,6 +191,17 @@ class ScreensPreviewTest {
     @Test fun groupLeaveOwner() = manage(task = 1L to GroupTask.LEAVE)
 
     @Test fun groupDelete() = manage(task = 1L to GroupTask.DELETE)
+
+    private val soon = MatchDto(2, FIXED.toInstant().plus(2, ChronoUnit.DAYS).toString(), "Bournemouth", "Premier League", home = true, status = "SCHEDULED")
+
+    @Test fun homeNewcomer() = shot { HomeScreen(UiState(Screen.Home, nickname = "Nam", meId = 1, nextMatch = soon), NoActions) }
+
+    @Test fun homeLoading() = shot { HomeScreen(UiState(Screen.Home, nickname = "Nam", meId = 1, loaded = false, busy = true), NoActions) }
+
+    @Test fun homeOffline() = shot {
+        val groups = listOf(GroupDto(1, "Hội Tối Cổ Tokyo", "approved", isOwner = false, members = crew))
+        HomeScreen(UiState(Screen.Home, groups = groups, nickname = "Nam", meId = 1, offline = true), NoActions)
+    }
 
     @Test fun squareDay() = square(crew, burning = false, at = "15:30")
 

@@ -63,16 +63,17 @@ export function confirmAction(title, consequence, action, onConfirm) {
   document.querySelector('.shade .dialog button').focus();
 }
 
-/** Hộp nhập một dòng. `value` là chữ đang có: phải đổi khác đi mới bấm được. */
+/** Hộp nhập một dòng. `value` là chữ đang có: tên thì phải đổi khác đi mới bấm được, mã thì đủ 6 ký tự là được. */
 export function ask(label, confirm, onConfirm, { code = false, value = '', max = 40 } = {}) {
+  const ready = (text) => (code ? text.length === 6 : text.trim() && text.trim() !== value);
   overlay('center', (close) => {
-    const ok = el('button.text.gold', { type: 'submit', disabled: true }, confirm);
+    const ok = el('button.text.gold', { type: 'submit', disabled: !ready(value) }, confirm);
     const input = el(`input${code ? '.code' : ''}`, {
       type: 'text', value, maxLength: code ? 6 : max, autocomplete: 'off', spellcheck: false, 'aria-label': label,
       autocapitalize: code ? 'characters' : 'sentences',
       oninput: () => {
         if (code) input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-        ok.disabled = code ? input.value.length !== 6 : !input.value.trim() || input.value.trim() === value;
+        ok.disabled = !ready(input.value);
       },
     });
     const form = el('form.dialog', {

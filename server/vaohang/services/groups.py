@@ -19,6 +19,7 @@ from ..models import (
     ScheduledPush,
     User,
 )
+from ..notifier import Notifier
 from .cave import CaveError, approved_members, open_cave, record
 
 MAX_MEMBERS = 10
@@ -43,7 +44,7 @@ def create_group(db: Session, clock: Clock, owner: User, name: str) -> Group:
     return group
 
 
-def request_join(db: Session, clock: Clock, user: User, code: str) -> GroupMember:
+def request_join(db: Session, clock: Clock, user: User, code: str, notifier: Notifier) -> GroupMember:
     group = db.scalar(select(Group).where(Group.invite_code == code.strip().upper()))
     if group is None:
         raise CaveError("bad_code", 404)
@@ -53,6 +54,8 @@ def request_join(db: Session, clock: Clock, user: User, code: str) -> GroupMembe
     member = GroupMember(group_id=group.id, user_id=user.id, status="pending", joined_at=clock.now())
     db.add(member)
     db.commit()
+    notifier.send(db.get(User, group.owner_id), {
+        "kind": "join_request", "group_id": str(group.id), "group_name": group.name, "from_name": user.nickname})
     return member
 
 

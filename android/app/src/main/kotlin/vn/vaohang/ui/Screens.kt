@@ -92,6 +92,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import vn.vaohang.BuildConfig
 import vn.vaohang.CaveView
 import vn.vaohang.GroupDto
 import vn.vaohang.MatchDto
@@ -532,7 +536,7 @@ private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions, menuEnabl
                 GhostButton("📤 Gửi", onClick = {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(
                         Intent.EXTRA_TEXT,
-                        "Vào hội \"${group.name}\" trên app Vào Hang nhé – MU thua thì cả hội vào hang 🔥\nMã mời: $code",
+                        "Vào hội \"${group.name}\" trên app Vào Hang nhé – MU thua thì cả hội vào hang 🔥\nMã mời: $code\n${BuildConfig.SERVER_URL.trimEnd('/')}/#ma=$code",
                     )
                     context.startActivity(Intent.createChooser(send, "Gửi mã mời"))
                 })
@@ -548,6 +552,27 @@ private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions, menuEnabl
     }
 }
 
+@Composable
+private fun OfflineCard(onRetry: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(RockLight).border(1.5.dp, RockEdge, shape).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("📡 Mất kết nối", color = Ink, fontSize = 18.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        GhostButton("Thử lại", onClick = onRetry)
+    }
+}
+
+/** Chỗ của thẻ hội khi đang tải lần đầu. */
+@Composable
+private fun GhostCard() {
+    val fade by rememberInfiniteTransition(label = "ghost").animateFloat(
+        0.5f, 0.2f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "a",
+    )
+    Box(Modifier.fillMaxWidth().height(150.dp).alpha(fade).clip(RoundedCornerShape(24.dp)).background(RockLight))
+}
+
 /** [menuOf], [task]: mở sẵn menu hoặc hộp hỏi của một hội, cho ảnh chụp thử. */
 @Composable
 fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: Pair<Long, GroupTask>? = null) {
@@ -556,6 +581,18 @@ fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: P
     var menu by remember { mutableStateOf(menuOf) }
     var asking by remember { mutableStateOf(task) }
     BackHandler(enabled = menu != null) { menu = null }
+    // Tự tải lại khi app đang hiện, để thấy người xin vào, người được duyệt, hang vừa mở.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                actions.refreshGroupsQuietly()
+                delay(15_000)
+            }
+        }
+    }
+    // Chưa có hội thì việc đầu tiên là vào hội: hai nút lên trước, trận tới xuống dưới.
+    val newcomer = state.loaded && state.groups.isEmpty()
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CaveDeep, CaveBlack))).systemBarsPadding(),
         contentPadding = PaddingValues(20.dp),
@@ -572,20 +609,24 @@ fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: P
                 TextButton(onClick = actions::refreshGroups) { Text("↻", color = Mute, fontSize = 24.sp) }
             }
         }
-        state.nextMatch?.let { m -> item { NextMatchCard(m) } }
+        if (state.offline) item { OfflineCard(actions::refreshGroups) }
+        if (!newcomer) state.nextMatch?.let { m -> item { NextMatchCard(m) } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FireButton("＋  Tạo hội", onClick = { creating = true }, modifier = Modifier.weight(1f))
                 GhostButton("🔑  Nhập mã", onClick = { joining = true }, modifier = Modifier.weight(1f))
             }
         }
-        if (state.groups.isEmpty()) {
+        if (!state.loaded) {
+            if (!state.offline) item { GhostCard() }
+        } else if (newcomer) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Campfire(burning = false, modifier = Modifier.size(120.dp))
                     Text("Chưa có hội nào", color = Mute, fontSize = 16.sp)
                 }
             }
+            state.nextMatch?.let { m -> item { NextMatchCard(m) } }
         } else {
             item { SectionTitle("Hội anh em") }
             items(state.groups, key = { it.id }) { GroupCard(it, state.meId, actions, menuEnabled = !state.busy) { menu = it.id } }

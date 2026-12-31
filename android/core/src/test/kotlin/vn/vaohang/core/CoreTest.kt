@@ -130,6 +130,9 @@ class PushMessageTest {
 
     @Test fun unknownOrBrokenPayloadIsIgnored() {
         assertNull(PushMessage.parse(mapOf("kind" to "nope")))
+        val asked = PushMessage.parse(mapOf("kind" to "join_request", "group_id" to "4", "group_name" to "Hội", "from_name" to "Tuấn"))!!
+        assertEquals(PushMessage.JoinRequest(4, "Hội", "Tuấn"), asked)
+        assertEquals(Delivery.DEFERRED, DeliveryRules.decide(asked, Presence.ASLEEP))
         assertNull(PushMessage.parse(mapOf("kind" to "cave_invite")))
     }
 

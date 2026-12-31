@@ -243,6 +243,8 @@ class CaveService:
         if self.web_push:
             awake |= self.web_push.instant_user_ids(db)
         targets = [u for u in approved_members(db, cave.group_id) if u.id not in inside and u.id in awake]
+        if not targets:
+            return 0  # chưa gọi được ai thì chưa tính là đã rủ, lát nữa rủ lại được
         db.add(Invite(window_id=window.id, from_user_id=user.id, sent_at=self.clock.now(), recipients=len(targets)))
         record(db, self.clock, "invite_sent", user.id, cave_id=cave.id, recipients=len(targets))
         db.commit()

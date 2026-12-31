@@ -98,7 +98,7 @@ class DeferredNotificationWorker(context: Context, params: WorkerParameters) : C
         val screen = inputData.getString("screen") ?: "cave"
         // Từ lúc hẹn tới giờ có thể đã rời hội hoặc hội bị xoá: thôi không báo. Không hỏi được máy chủ thì cứ báo.
         try {
-            (applicationContext as VaoHangApp).api.cave(caveId)
+            if (caveId > 0) (applicationContext as VaoHangApp).api.cave(caveId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

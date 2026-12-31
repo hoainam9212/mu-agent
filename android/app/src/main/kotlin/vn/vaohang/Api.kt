@@ -124,14 +124,22 @@ class Api(private val baseUrl: String, private val prefs: Prefs) {
         call("PATCH", "/v1/me", buildJsonObject { put("fcm_token", token) })
     }
 
-    suspend fun groups(): List<GroupDto> = json.decodeFromString(call("GET", "/v1/groups"))
+    suspend fun groups(): List<GroupDto> {
+        val text = call("GET", "/v1/groups")
+        return json.decodeFromString<List<GroupDto>>(text).also { prefs.groups = text }
+    }
+
+    fun savedGroups(): List<GroupDto>? =
+        prefs.groups?.let { runCatching { json.decodeFromString<List<GroupDto>>(it) }.getOrNull() }
 
     suspend fun createGroup(name: String) {
         call("POST", "/v1/groups", buildJsonObject { put("name", name) })
     }
 
-    suspend fun joinGroup(code: String) {
-        call("POST", "/v1/groups/join", buildJsonObject { put("invite_code", code.trim().uppercase()) })
+    /** true: đang chờ duyệt; false: đã ở trong hội từ trước. */
+    suspend fun joinGroup(code: String): Boolean {
+        val answer = call("POST", "/v1/groups/join", buildJsonObject { put("invite_code", code.trim().uppercase()) })
+        return (json.parseToJsonElement(answer) as JsonObject)["status"]?.jsonPrimitive?.content == "pending"
     }
 
     suspend fun renameGroup(groupId: Long, name: String) {

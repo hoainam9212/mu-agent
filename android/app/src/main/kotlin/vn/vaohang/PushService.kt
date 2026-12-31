@@ -49,6 +49,7 @@ class PushService : FirebaseMessagingService() {
                     NotificationCopy.pat(message), Notifications.openCave(this, message.caveId, "pat"),
                 )
             }
+            is PushMessage.JoinRequest -> onJoinRequest(message, presence, probe)
             is PushMessage.MatchReminder -> onReminder(message)
         }
     }
@@ -86,6 +87,20 @@ class PushService : FirebaseMessagingService() {
             )
             Delivery.DEFERRED -> Notifications.showLater(
                 this, deferredAt(presence, probe), id, NotificationCopy.exit(m, deferred = true), m.caveId, "celebrate",
+            )
+            Delivery.DROP -> Unit
+        }
+    }
+
+    /** Chạm vào thì mở màn chính (không gắn với hang nào). */
+    private fun onJoinRequest(m: PushMessage.JoinRequest, presence: Presence, probe: PresenceProbe) {
+        val id = 2_000_000 + m.groupId.toInt()
+        when (DeliveryRules.decide(m, presence)) {
+            Delivery.NOW -> Notifications.show(
+                this, id, VaoHangApp.CHANNEL_CAVE, NotificationCopy.joinRequest(m), Notifications.openCave(this, 0, "join"),
+            )
+            Delivery.DEFERRED -> Notifications.showLater(
+                this, deferredAt(presence, probe), id, NotificationCopy.joinRequest(m), 0, "cave",
             )
             Delivery.DROP -> Unit
         }

@@ -22,6 +22,8 @@ sealed interface PushMessage {
 
     data class Exit(val caveId: Long, val score: String) : PushMessage
 
+    data class JoinRequest(val groupId: Long, val groupName: String, val fromName: String) : PushMessage
+
     data class MatchReminder(val fixtureId: Long, val kickoff: Instant, val opponent: String) : PushMessage
 
     companion object {
@@ -44,6 +46,9 @@ sealed interface PushMessage {
                     data.getValue("cave_id").toLong(), data.getValue("from_name"), data.getValue("text"),
                 )
                 "cave_exit" -> Exit(data.getValue("cave_id").toLong(), data["score"].orEmpty())
+                "join_request" -> JoinRequest(
+                    data.getValue("group_id").toLong(), data["group_name"].orEmpty(), data.getValue("from_name"),
+                )
                 "match_reminder" -> MatchReminder(
                     data.getValue("fixture_id").toLong(), Instant.parse(data.getValue("kickoff")),
                     data["opponent"].orEmpty(),
@@ -57,9 +62,9 @@ sealed interface PushMessage {
 enum class Delivery { NOW, DEFERRED, DROP }
 
 object DeliveryRules {
-    /** Tin hang/ra hang: thức thì báo ngay, không thì để sau. Lời mời và vỗ vai chỉ có nghĩa lúc đang thức. */
+    /** Tin hang/ra hang, có người xin vào hội: thức thì báo ngay, không thì để sau. Lời mời và vỗ vai chỉ có nghĩa lúc đang thức. */
     fun decide(message: PushMessage, presence: Presence): Delivery = when (message) {
-        is PushMessage.LightsOn, is PushMessage.Exit ->
+        is PushMessage.LightsOn, is PushMessage.Exit, is PushMessage.JoinRequest ->
             if (presence == Presence.AWAKE) Delivery.NOW else Delivery.DEFERRED
         is PushMessage.Invite, is PushMessage.PatReceived ->
             if (presence == Presence.AWAKE) Delivery.NOW else Delivery.DROP

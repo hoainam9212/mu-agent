@@ -19,6 +19,7 @@ OUTSIDE_BODY = "{last_night}{score}. Lửa nhóm rồi, vào thôi anh em!"
 EXIT_LATER = ("RA KHỎI HANG! 🎉", "Đêm qua {score}. MU thắng, anh em ra khỏi hang rồi!")
 EXIT_NOW = ("RA KHỎI HANG! 🎉", "{score}. MU thắng rồi, ra ngoài ăn mừng thôi anh em!")
 INVITE = ("{from_name} gọi: vào hang Zô cái!", "Anh em ngồi đủ cả rồi, thiếu mỗi bạn thôi.")
+JOIN_REQUEST = ("{from_name} xin vào hội 🙋", "{group_name}: vào duyệt cho anh em nhé.")
 PAT_TITLE = "{from_name} nâng cốc với bạn 🍺"
 REMINDER = ("Đêm nay MU đá với {opponent} 🌙", "{hhmm} bóng lăn. Thức xem không bạn?")
 
@@ -45,6 +46,8 @@ def render(data: dict, deferred: bool, tz: ZoneInfo) -> tuple[str, str] | None:
         return _fill(EXIT_LATER if deferred else EXIT_NOW, score=data["score"])
     if kind == "cave_invite":
         return _fill(INVITE, from_name=data["from_name"])
+    if kind == "join_request":
+        return _fill(JOIN_REQUEST, from_name=data["from_name"], group_name=data["group_name"])
     if kind == "cave_pat":
         return PAT_TITLE.format(from_name=data["from_name"]), data["text"]
     if kind == "match_reminder":

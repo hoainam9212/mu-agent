@@ -124,7 +124,7 @@ class JoinGroup(BaseModel):
 @router.post("/groups/join")
 def join_group(body: JoinGroup, user: User = Depends(current_user), db: Session = Depends(get_db),
                c=Depends(get_container)):
-    member = _run(group_service.request_join, db, c.clock, user, body.invite_code)
+    member = _run(group_service.request_join, db, c.clock, user, body.invite_code, c.caves.notifier)
     return {"group_id": member.group_id, "status": member.status}
 
 

@@ -3,7 +3,7 @@
 import { account, api } from './api.js';
 import { choose, disable, enable, onNotificationTap, pushState } from './push.js';
 import { caveScreen, celebrateScreen, homeScreen, installScreen, onboardingScreen } from './screens.js';
-import { closeOverlays, message } from './ui.js';
+import { ask, closeOverlays, message } from './ui.js';
 
 const root = document.getElementById('app');
 const busyBar = document.getElementById('busy');
@@ -49,19 +49,20 @@ function signedOut(error) {
   if (error.status !== 401) return false;
   account.clear();
   groups = match = push = null;
+  offline = false;
   start();
   return true;
 }
 
 // ---- Hội anh em ----
 
-const home = homeScreen({
+const homeActions = {
   refresh: () => run(load),
   createGroup: (name) => run(async () => { await api.createGroup(name); await load(); }),
   joinGroup: (code) => run(async () => {
-    await api.joinGroup(code);
+    const { status } = await api.joinGroup(code);
     await load();
-    message('Đã gửi xin vào hội. Đợi chủ hội duyệt nhé.');
+    if (status === 'pending') message('Đã gửi xin vào hội. Đợi chủ hội duyệt nhé.');
   }),
   renameGroup: (id, name) => runNext(async () => { await api.renameGroup(id, name); await load(); }),
   leaveGroup: (id) => runNext(async () => { await api.leaveGroup(id); await load(); }),
@@ -72,23 +73,45 @@ const home = homeScreen({
   enablePush: () => run(async () => { push = await enable(push); drawHome(); }),
   disablePush: () => run(async () => { push = await disable(push); drawHome(); }),
   choosePush: (change) => run(async () => { push = await choose(push, change); drawHome(); }),
-});
+};
+const home = homeScreen(homeActions);
 
-const drawHome = () => home.update({ nickname: account.nickname, meId: account.userId, groups, match, push });
+let offline = false;
+let drawn = '';
+
+/** `quiet`: tự tải lại, chỉ vẽ khi có gì mới để không làm mất cú chạm đang dở. */
+function drawHome(quiet = false) {
+  const data = { nickname: account.nickname, meId: account.userId, groups, match, push, offline };
+  const now = JSON.stringify(data);
+  if (quiet && now === drawn) return;
+  drawn = now;
+  home.update(data);
+}
 
 let loads = 0;
 
-async function load() {
+/** Tải màn chính. Không có mạng thì giữ danh sách cũ và hiện nút "Thử lại", không ném lỗi. */
+async function load({ quiet = false } = {}) {
   const turn = ++loads;
-  // Trận tới và thẻ thông báo: lỗi thì bỏ qua, không chặn danh sách hội.
-  const [g, m, p] = await Promise.all([api.groups(), api.nextMatch().catch(() => null), pushState().catch(() => push)]);
-  if (turn !== loads) return; // đã có lần tải mới hơn, đừng để hội vừa xoá hiện lại
-  groups = g;
-  match = m;
-  // Chưa bật thì lựa chọn mới chỉ nằm trên trang: giữ lại, đừng để lần tải này xoá mất.
-  push = p && push && !p.on && !push.on ? { ...p, mode: push.mode, morning_time: push.morning_time } : p;
-  drawHome();
+  try {
+    // Trận tới và thẻ thông báo: lỗi thì bỏ qua, không chặn danh sách hội.
+    const [g, m, p] = await Promise.all([
+      api.groups(), api.nextMatch().catch(() => match), quiet ? push : pushState().catch(() => push)]);
+    if (turn !== loads) return; // đã có lần tải mới hơn, đừng để hội vừa xoá hiện lại
+    groups = account.groups = g;
+    match = m;
+    // Chưa bật thì lựa chọn mới chỉ nằm trên trang: giữ lại, đừng để lần tải này xoá mất.
+    if (!quiet) push = p && push && !p.on && !push.on ? { ...p, mode: push.mode, morning_time: push.morning_time } : p;
+    offline = false;
+  } catch (error) {
+    if (turn !== loads || signedOut(error)) return;
+    offline = true;
+  }
+  drawHome(quiet);
 }
+
+// Màn chính đang mở thì tự tải lại, để thấy người xin vào, người được duyệt, hang vừa mở.
+home.refresh = () => { if (!busy) load({ quiet: true }); };
 
 function goHome() {
   drawHome();
@@ -102,15 +125,16 @@ async function backHome() {
     drawHome();
     show(home);
   }
-  await load().catch(signedOut);
+  await load();
 }
 
 async function shareCode(group) {
+  const url = `${location.origin}/#ma=${group.invite_code}`;
   const text = `Vào hội "${group.name}" trên app Vào Hang nhé – MU thua thì cả hội vào hang 🔥\nMã mời: ${group.invite_code}`;
   try {
-    if (navigator.share) await navigator.share({ text, url: location.origin });
+    if (navigator.share) await navigator.share({ text, url });
     else {
-      await navigator.clipboard.writeText(`${text}\n${location.origin}`);
+      await navigator.clipboard.writeText(`${text}\n${url}`);
       message('Đã chép mã mời.');
     }
   } catch { /* người dùng đóng bảng chia sẻ */ }
@@ -119,7 +143,7 @@ async function shareCode(group) {
 // ---- Trong hang ----
 
 async function openCave(id, first = api.cave) {
-  if (groups === null) groups = await api.groups();
+  groups ??= await api.groups();
   const cave = await first(id);
   let latest = 0;
   const here = caveScreen({
@@ -128,7 +152,7 @@ async function openCave(id, first = api.cave) {
     pat: (lineId) => run(() => change((c) => api.pat(c, lineId))),
     invite: () => run(async () => {
       const { recipients } = await api.invite(id);
-      message(recipients ? `Đã rủ ${recipients} anh em đang thức.` : 'Anh em ngoài hang đều đang ngủ cả rồi.');
+      message(recipients ? `Đã rủ ${recipients} anh em đang thức.` : 'Giờ chưa gọi được ai. Lát nữa rủ lại nhé.');
     }),
     leave: () => run(async () => { await api.leave(id); drawHome(); show(home); await load(); }),
     refresh,
@@ -168,6 +192,21 @@ function openFromNotification(hash) {
   else goHome();
 }
 
+// ---- Mở từ link mời ----
+
+const codeIn = (hash) => /^#ma=([A-Z0-9]{6})$/i.exec(hash)?.[1].toUpperCase();
+
+async function copyCode(code) {
+  try {
+    await navigator.clipboard.writeText(code);
+    return true;
+  } catch {
+    return false; // mã vẫn nằm trên màn hình
+  }
+}
+
+const askCode = (code) => ask('Mã mời (6 ký tự)', 'Xin vào', homeActions.joinGroup, { code: true, value: code });
+
 // ---- Khởi động ----
 
 const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -175,9 +214,10 @@ const installed = navigator.standalone === true || matchMedia('(display-mode: st
 
 function start() {
   const hash = location.hash;
+  const code = codeIn(hash);
+  // Màn cài đặt giữ nguyên link, để mở lại bằng Safari vẫn còn mã. Bộ nhớ của Safari và của app trên màn hình chính tách nhau: đăng ký trong Safari là mất tài khoản sau khi cài.
+  if (isIos && !installed) return show(installScreen({ code, copyCode }));
   if (hash) history.replaceState(null, '', '/');
-  // Bộ nhớ của Safari và của app trên màn hình chính tách nhau: đăng ký trong Safari là mất tài khoản sau khi cài.
-  if (isIos && !installed) return show(installScreen());
   if (!account.token) {
     return show(onboardingScreen({
       register: (nickname) => run(async () => {
@@ -186,8 +226,14 @@ function start() {
         drawHome();
         show(home);
         await load();
+        if (code) askCode(code);
       }),
     }));
+  }
+  groups = account.groups;
+  if (code) {
+    goHome();
+    return askCode(code);
   }
   if (hash.length > 1) {
     drawHome();
@@ -199,16 +245,18 @@ function start() {
 
 addEventListener('hashchange', () => {
   const hash = location.hash;
-  if (hash.length > 1) {
+  if (hash.length > 1 && account.token) {
     history.replaceState(null, '', '/');
-    openFromNotification(hash);
+    const code = codeIn(hash);
+    if (code) askCode(code);
+    else openFromNotification(hash);
   }
 });
 onNotificationTap(openFromNotification);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !account.token) return;
   screen?.tick?.();
-  if (screen === home) { if (!busy) load().catch(signedOut); } else screen?.refresh?.();
+  if (screen === home) { if (!busy) load(); } else screen?.refresh?.();
 });
 setInterval(() => { if (!document.hidden) screen?.refresh?.(); }, POLL_MS);
 (function everyMinute() {

@@ -3,6 +3,7 @@ package vn.vaohang.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -26,6 +27,7 @@ sealed interface Screen {
 interface UiActions {
     fun home()
     fun refreshGroups()
+    fun refreshGroupsQuietly()
     fun createGroup(name: String)
     fun joinGroup(code: String)
     fun approve(groupId: Long, userId: Long)
@@ -49,6 +51,9 @@ data class UiState(
     val nickname: String? = null,
     val meId: Long = 0,
     val nextMatch: MatchDto? = null,
+    /** Đã tải được danh sách hội lần nào chưa (kể cả bản lưu lần trước). */
+    val loaded: Boolean = true,
+    val offline: Boolean = false,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application), UiActions {
@@ -61,9 +66,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
             screen = if (prefs.token == null) Screen.Onboarding else Screen.Home,
             nickname = prefs.nickname,
             meId = prefs.userId,
+            groups = api.savedGroups().orEmpty(),
+            loaded = api.savedGroups() != null,
         ),
     )
     val state: StateFlow<UiState> = _state
+
+    /** Đếm lần tải, để câu trả lời cũ về sau thì bỏ. Phải khai báo trước `init`. */
+    private var loads = 0
 
     init {
         if (prefs.token != null) refreshGroups()
@@ -104,14 +114,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
         loadGroups()
     }
 
+    /** Không có mạng thì giữ danh sách cũ và hiện nút "Thử lại", không ném lỗi. */
     private suspend fun loadGroups() {
-        val groups = api.groups()
+        val turn = ++loads
+        val groups = try {
+            api.groups()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ApiException && e.code == 401) throw e
+            if (turn == loads) _state.update { it.copy(offline = true) }
+            return
+        }
         // Trận tới chỉ để hiển thị: lỗi thì bỏ qua, không chặn danh sách hội.
-        val next = runCatching { api.nextMatch() }.getOrNull()
-        _state.update { it.copy(groups = groups, nextMatch = next) }
+        val next = runCatching { api.nextMatch() }.getOrElse { _state.value.nextMatch }
+        if (turn != loads) return // đã có lần tải mới hơn, đừng để hội vừa xoá hiện lại
+        _state.update { it.copy(groups = groups, nextMatch = next, loaded = true, offline = false) }
     }
 
     override fun refreshGroups() = launchTask { loadGroups() }
+
+    override fun refreshGroupsQuietly() {
+        if (prefs.token == null || _state.value.busy) return
+        viewModelScope.launch { runCatching { loadGroups() } }
+    }
 
     override fun createGroup(name: String) = launchTask {
         api.createGroup(name)
@@ -119,9 +145,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
     }
 
     override fun joinGroup(code: String) = launchTask {
-        api.joinGroup(code)
+        val pending = api.joinGroup(code)
         loadGroups()
-        _state.update { it.copy(message = "Đã gửi xin vào hội. Đợi chủ hội duyệt nhé.") }
+        if (pending) _state.update { it.copy(message = "Đã gửi xin vào hội. Đợi chủ hội duyệt nhé.") }
     }
 
     override fun approve(groupId: Long, userId: Long) = launchTask {
@@ -194,7 +220,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
     override fun invite(caveId: Long) = launchTask {
         val n = api.invite(caveId)
         _state.update {
-            it.copy(message = if (n == 0) "Anh em ngoài hang đều đang ngủ cả rồi." else "Đã rủ $n anh em đang thức.")
+            it.copy(message = if (n == 0) "Giờ chưa gọi được ai. Lát nữa rủ lại nhé." else "Đã rủ $n anh em đang thức.")
         }
     }
 

@@ -28,6 +28,9 @@ object NotificationCopy {
     fun invite(m: PushMessage.Invite): Copy =
         Copy("${m.fromName} gọi: vào hang Zô cái!", "Anh em ngồi đủ cả rồi, thiếu mỗi bạn thôi.")
 
+    fun joinRequest(m: PushMessage.JoinRequest): Copy =
+        Copy("${m.fromName} xin vào hội 🙋", "${m.groupName}: vào duyệt cho anh em nhé.")
+
     fun pat(m: PushMessage.PatReceived): Copy = Copy("${m.fromName} nâng cốc với bạn 🍺", m.text)
 
     fun reminder(m: PushMessage.MatchReminder, zone: ZoneId): Copy {

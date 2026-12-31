@@ -1,6 +1,6 @@
 // Gọi API cùng địa chỉ. Tài khoản chỉ nằm trong máy này, như app Android.
 
-const KEYS = { token: 'vh.token', userId: 'vh.userId', nickname: 'vh.nickname' };
+const KEYS = { token: 'vh.token', userId: 'vh.userId', nickname: 'vh.nickname', groups: 'vh.groups' };
 
 export const account = {
   get token() { return localStorage.getItem(KEYS.token); },
@@ -11,6 +11,9 @@ export const account = {
     localStorage.setItem(KEYS.nickname, nickname);
     localStorage.setItem(KEYS.token, token);
   },
+  /** Danh sách hội lần trước, để mở app là có cái xem ngay khi mạng chậm. */
+  get groups() { try { return JSON.parse(localStorage.getItem(KEYS.groups)); } catch { return null; } },
+  set groups(list) { localStorage.setItem(KEYS.groups, JSON.stringify(list)); },
   clear() { Object.values(KEYS).forEach((k) => localStorage.removeItem(k)); },
 };
 

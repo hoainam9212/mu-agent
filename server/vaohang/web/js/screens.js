@@ -25,11 +25,15 @@ function welcome(...content) {
   };
 }
 
+const codeBox = (code, button) => el('div.invite', el('div.grow', el('span.kicker', '🔑 MÃ MỜI'), el('strong', code)), button);
+
 // ---- iPhone mở bằng Safari thường -------------------------------------------------------------
 
-export function installScreen() {
+/** `code`: mã trong link mời. App cài xong không đọc được link này, nên chép sẵn để dán. */
+export function installScreen({ code, copyCode }) {
   const step = (n, icon, text) => el('li', el('b', n), el('span', text), el('i', { 'aria-hidden': 'true' }, icon));
-  return welcome(el('ol.steps',
+  const copy = clay('📋 Chép', async () => { if (await copyCode(code)) copy.firstChild.textContent = '✓ Đã chép'; }, { kind: 'stone' });
+  return welcome(code && codeBox(code, copy), el('ol.steps',
     step('1', '🧭', 'Mở trang này bằng Safari'),
     step('2', '📤', 'Bấm Chia sẻ'),
     step('3', '➕', 'Chọn “Thêm vào MH chính”'),
@@ -122,9 +126,7 @@ function groupCard(group, meId, actions) {
   return el(`section.card.group${open ? '.open' : ''}`, head,
     el('div.members', group.members.map((m) => person(m.id, 46, { action: open ? 'SIT' : jobs.get(m.id), me: m.id === meId }, m.nickname))),
     open && clay('🔥  Vào hang', () => actions.openCave(group.cave.id), { pulse: true }),
-    group.invite_code && el('div.invite',
-      el('div.grow', el('span.kicker', '🔑 MÃ MỜI'), el('strong', group.invite_code)),
-      clay('📤 Gửi', () => actions.shareCode(group), { kind: 'stone' })),
+    group.invite_code && codeBox(group.invite_code, clay('📤 Gửi', () => actions.shareCode(group), { kind: 'stone' })),
     (group.pending || []).map((p) => el('div.row', person(p.id, 36, { action: 'SIT' }),
       el('span.grow.name', `${p.nickname} 🙋`), clay('✓ Duyệt', () => actions.approve(group.id, p.id)))));
 }
@@ -134,19 +136,23 @@ export function homeScreen(actions) {
   let last = null;
   const draw = (data) => {
     last = data;
-    const { nickname, meId, groups, match, push } = data;
+    const { nickname, meId, groups, match, push, offline } = data;
     // Đang mở bộ chọn giờ thì không vẽ lại, kẻo nó đóng mất.
     if (node.contains(document.activeElement) && document.activeElement.type === 'time') return;
     const scrolled = [...node.querySelectorAll('.members')].map((m) => m.scrollLeft);
+    // Chưa có hội thì việc đầu tiên là vào hội: hai nút lên trước, trận tới và thông báo xuống dưới.
+    const newcomer = groups?.length === 0;
+    const news = [match && matchCard(match), push && !push.on && pushCard(push, actions)].filter(Boolean);
     node.replaceChildren(
       el('header.row', el('div.grow', el('span.kicker.gold', 'VÀO HANG'), el('h1', `Chào ${nickname || 'anh em'} 👋`)),
         el('button.text.refresh', { type: 'button', 'aria-label': 'Tải lại', onclick: actions.refresh }, '↻')),
-      ...[match && matchCard(match), push && !push.on && pushCard(push, actions)].filter(Boolean),
+      ...(offline ? [el('section.card.offline.row', el('h2.grow', '📡 Mất kết nối'), clay('Thử lại', actions.refresh, { kind: 'stone' }))] : []),
+      ...(newcomer ? [] : news),
       el('div.pair', clay('＋  Tạo hội', () => ask('Đặt tên hội', 'Tạo hội', actions.createGroup, { max: GROUP_NAME_MAX })),
         clay('🔑  Nhập mã', () => ask('Mã mời (6 ký tự)', 'Xin vào', actions.joinGroup, { code: true }), { kind: 'stone' })),
-      ...(groups === null ? []
+      ...(groups === null ? (offline ? [] : [el('div.card.ghost', { 'aria-hidden': 'true' })])
         : groups.length ? [el('h3', 'Hội anh em'), ...groups.map((g) => groupCard(g, meId, actions))]
-          : [el('div.empty', campfire(120, false), el('p', 'Chưa có hội nào'))]),
+          : [el('div.empty', campfire(120, false), el('p', 'Chưa có hội nào')), ...news]),
       ...(push?.on ? [pushCard(push, actions)] : []),
     );
     node.querySelectorAll('.members').forEach((m, i) => { m.scrollLeft = scrolled[i] || 0; });

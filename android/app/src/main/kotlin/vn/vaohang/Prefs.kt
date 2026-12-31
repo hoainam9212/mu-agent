@@ -21,6 +21,11 @@ class Prefs(context: Context) {
         get() = sp.getString("nickname", null)
         set(v) = sp.edit().putString("nickname", v).apply()
 
+    /** Danh sách hội lần trước (JSON), để mở app là có cái xem ngay khi mạng chậm. */
+    var groups: String?
+        get() = sp.getString("groups", null)
+        set(v) = sp.edit().putString("groups", v).apply()
+
     var fcmToken: String?
         get() = sp.getString("fcm_token", null)
         set(v) = sp.edit().putString("fcm_token", v).apply()
