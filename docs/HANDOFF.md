@@ -28,7 +28,7 @@ nhìn vào trong hang, lửa cháy, có nút "Vào hang".
 | 8 | Dáng "ôm đầu", hoàng hôn, nền theo mùa, đoán tỷ số trước trận | để sau | |
 
 Code: web `homeScreen` trong `web/js/screens.js`, `caveScene({outside, mood})` trong `web/js/scene.js`; Android `HomeScene`, `MatchLook`
-trong `Screens.kt`, `OutsideBackdrop` trong `CaveArt.kt`. Tạo hội, nhập mã, mã mời nằm trong nút ＋; nhiều hội thì có hàng nút chọn hội.
+trong `Screens.kt`, `OutsideBackdrop` trong `CaveArt.kt`. Ảnh: `web-0.3.0-anh-tam.jpg`, `46`–`51`. Tạo hội, nhập mã, mã mời nằm trong nút ＋; nhiều hội thì có hàng nút chọn hội.
 
 ## Bản 0.2.4: phần còn lại của bảng đánh giá, tỷ số trận đang đá (02/01/2027, nhánh `claude/gracious-goodall-q3nog8`, chờ duyệt chữ, chưa gộp)
 Gồm cả 0.2.2 và 0.2.3: chỉ cần deploy và ký một lần bản này. Không đổi cấu trúc database.
