@@ -1,6 +1,6 @@
 # Bàn giao giữa các phiên (cập nhật 31/12/2026, đêm)
 
-## Bản 0.2.3: năm việc cho dễ dùng hơn (31/12/2026, nhánh `claude/gracious-goodall-q3nog8`, chờ duyệt chữ, chưa gộp)
+## Bản 0.2.3: năm việc cho dễ dùng hơn (duyệt chữ và gộp vào nhánh chính 02/01/2027, chưa deploy)
 Gồm cả 0.2.2. Lấy từ mục 1 của `docs/DANH-GIA-TRAI-NGHIEM.md`. Không đổi cấu trúc database.
 - **Màn chính tự tải lại mỗi 15 giây** khi đang hiện (web, Android). Web chỉ vẽ lại khi có gì mới.
 - **Báo chủ hội khi có người xin vào:** tin mới `join_request` (`group_id`, `group_name`, `from_name`). Android: đang thức báo ngay, không thì
