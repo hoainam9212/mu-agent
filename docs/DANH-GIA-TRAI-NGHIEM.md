@@ -3,7 +3,7 @@
 Cách làm: chạy máy chủ tạm với trận giả lập, đi hết các luồng trên bản web bằng Chromium giả lập iPhone (390×844 và 375×667).
 Android xem qua ảnh Paparazzi và code.
 
-**Bản 0.2.3 đã làm năm việc ở mục 1** (dòng 1–6 của bảng). Các dòng còn lại chờ chủ dự án chọn.
+**Bản 0.2.3 đã làm năm việc ở mục 1** (dòng 1–6 của bảng). **Bản 0.2.4 đã làm dòng 7–17.** Mục 4 còn chờ chủ dự án quyết.
 
 ## 1. Năm việc đáng làm nhất
 

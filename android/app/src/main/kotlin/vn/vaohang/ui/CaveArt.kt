@@ -578,7 +578,7 @@ fun CampScene(
                     Text(
                         if (seat.member.id == meId) "Bạn" else seat.member.nickname, color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.offset(seat.x.coerceIn(-110f, 110f).dp, (seat.feetY + 16f).dp).zIndex(3000f).widthIn(max = 130.dp)
+                        modifier = Modifier.offset(seat.x.coerceIn(-110f, 110f).dp, (seat.feetY - 10f).dp).zIndex(3000f).widthIn(max = 130.dp)
                             .clip(RoundedCornerShape(50)).background(CaveBlack.copy(alpha = 0.85f)).padding(horizontal = 10.dp, vertical = 3.dp),
                     )
                 }

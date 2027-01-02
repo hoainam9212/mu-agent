@@ -1,5 +1,18 @@
 # Bàn giao giữa các phiên (cập nhật 31/12/2026, đêm)
 
+## Bản 0.2.4: phần còn lại của bảng đánh giá, tỷ số trận đang đá (02/01/2027, nhánh `claude/gracious-goodall-q3nog8`, chờ duyệt chữ, chưa gộp)
+Gồm cả 0.2.2 và 0.2.3: chỉ cần deploy và ký một lần bản này. Không đổi cấu trúc database.
+- **Tỷ số trận đang đá** trên thẻ trận (web, Android). Máy chủ hỏi football-data mỗi phút từ lúc bóng lăn (`LIVE_SCORE_INTERVAL_S`, mặc định 50,
+  0 là tắt), khoảng 130 lượt một trận trên hạn mức 1000 lượt/ngày. API-Football giữ cách cũ. Hang vẫn chỉ mở/đóng theo kết quả cuối trận.
+- **Từ chối người đang chờ:** `DELETE /v1/groups/{id}/members/{user_id}`, chỉ chủ hội; người đã ở trong hội thì `409 already_member`.
+- **Đổi biệt danh:** chạm vào lời chào, dùng `PATCH /v1/me`. Biệt danh toàn khoảng trắng bị từ chối.
+- **Trong hang:** chạm vào ai thì hiện tên 2,5 giây; mất mạng hai lần liền thì báo; câu Zô ghép theo `from_id`; cửa hang hiện cả tỷ số.
+- **Hang đóng:** thẻ hội có "MU thua → 🔥". Ngày còn lại đếm theo lịch.
+- **Web:** màn thấp thì nâng đống lửa để bong bóng không đè nút; Safari bỏ bước "Mở bằng Safari"; phông WOFF2 và nén gzip (phông 345 → khoảng 105 KB).
+- **Android:** biệt danh dài không còn đè dòng.
+
+Chưa thử: tỷ số giữa trận từ football-data thật (gói miễn phí có thể báo trễ), máy thật. Ảnh: `web-0.2.4.jpg`, `43`–`45`.
+
 ## Bản 0.2.3: năm việc cho dễ dùng hơn (duyệt chữ và gộp vào nhánh chính 02/01/2027, chưa deploy)
 Gồm cả 0.2.2. Lấy từ mục 1 của `docs/DANH-GIA-TRAI-NGHIEM.md`. Không đổi cấu trúc database.
 - **Màn chính tự tải lại mỗi 15 giây** khi đang hiện (web, Android). Web chỉ vẽ lại khi có gì mới.

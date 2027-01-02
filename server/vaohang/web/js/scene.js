@@ -121,7 +121,7 @@ export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
     if (!w || !h) return;
     const { people, meId, burning, said } = state;
     // Màn hình thấp: nâng đống lửa lên, chừa chỗ cho bong bóng phía trước và các nút ở đáy.
-    const fireY = state.reserve ? Math.min(wantedFireY, (h - 300) / h) : wantedFireY;
+    const fireY = state.reserve ? Math.min(wantedFireY, (h - 272) / h) : wantedFireY;
     const now = localNow();
     const day = burning ? 0 : daylight(now);
     const p = placement(w, h, fireY);
