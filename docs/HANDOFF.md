@@ -1,10 +1,34 @@
 # Bàn giao giữa các phiên (cập nhật 31/12/2026, đêm)
 
-## Bản dựng thử: màn chính mới (02/01/2027, chỉ web, chờ chủ dự án xem, chưa gộp)
-Nằm trên nhánh `claude/gracious-goodall-q3nog8`, sau commit `88c3705`. Muốn phát hành 0.2.4 mà không có bản này thì gộp tới `88c3705`.
-Cảnh hang chiếm nửa trên, bảng điểm treo trong hang, cả hội đổi dáng theo trận (`crewMood` trong `web/js/screens.js`): ngày thường mỗi người
-một việc; còn dưới 60 phút hoặc đang hoà thì quây quanh lửa; MU dẫn thì nhảy; MU thua thì than hồng, tảng đá hé. Tạo hội, nhập mã, mã mời
-nằm trong nút ＋; nhiều hội thì có hàng nút chọn hội. Android chưa đổi. Ảnh: `docs/ui-preview/web-man-chinh-moi-*.jpg`.
+## Bản 0.3.0: màn chính mới (đang làm, 02/01/2027, nhánh `claude/gracious-goodall-q3nog8`, chưa gộp)
+**CHƯA PHÁT HÀNH ĐƯỢC: ba ảnh `outside_*` đang là ảnh tạm.** Muốn ra 0.2.4 trước thì gộp tới commit `88c3705`.
+
+**Ý tưởng:** hang đóng thì cả hội sống ở bãi cỏ **ngoài** cửa hang, đá chắn cửa. MU đang thua thì đá hé, ánh lửa hắt ra. MU thua hẳn thì
+nhìn vào trong hang, lửa cháy, có nút "Vào hang".
+
+| Lúc | Cảnh | Cả hội (`CrewMood` / `mood`) |
+|---|---|---|
+| Ngày thường | ngoài, sáng tối theo giờ máy | mỗi người một việc |
+| Còn dưới 60 phút, đang hoà, chưa có tỷ số | ngoài | quây lại ngồi chờ |
+| MU đang dẫn | ngoài | nhảy mừng |
+| MU đang thua | ngoài, đá hé | quây lại ngồi lo |
+| Hang mở | trong hang, lửa cháy | quây quanh lửa |
+
+**Kế hoạch**
+
+| # | Việc | Ai | Tình trạng |
+|---|---|---|---|
+| 1 | Màn chính mới trên web và Android, chạy với ảnh tạm | cloud | xong |
+| 2 | Thẻ thông báo (web) thu về một dòng | cloud | xong |
+| 3 | Đoạn mô tả ba ảnh, công cụ ghép và kiểm tra lệch khung | cloud | xong: `docs/ART_HANDOFF.md` mục 12 |
+| 4 | Vẽ `outside_day`, `outside_night`, `outside_ajar` bằng Gemini | chủ dự án + desktop | chờ |
+| 5 | Ghép ảnh, đo lại chỗ ngồi nếu cần, chạy UI preview | desktop hoặc cloud | sau 4 |
+| 6 | Duyệt ảnh và chữ (gồm chữ của 0.2.4), gộp vào nhánh chính | chủ dự án | sau 5 |
+| 7 | Deploy máy chủ, rồi ký và phát APK 0.3.0 | chủ dự án + desktop | sau 6 |
+| 8 | Dáng "ôm đầu", hoàng hôn, nền theo mùa, đoán tỷ số trước trận | để sau | |
+
+Code: web `homeScreen` trong `web/js/screens.js`, `caveScene({outside, mood})` trong `web/js/scene.js`; Android `HomeScene`, `MatchLook`
+trong `Screens.kt`, `OutsideBackdrop` trong `CaveArt.kt`. Tạo hội, nhập mã, mã mời nằm trong nút ＋; nhiều hội thì có hàng nút chọn hội.
 
 ## Bản 0.2.4: phần còn lại của bảng đánh giá, tỷ số trận đang đá (02/01/2027, nhánh `claude/gracious-goodall-q3nog8`, chờ duyệt chữ, chưa gộp)
 Gồm cả 0.2.2 và 0.2.3: chỉ cần deploy và ký một lần bản này. Không đổi cấu trúc database.

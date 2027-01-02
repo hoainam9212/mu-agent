@@ -249,3 +249,70 @@ Kinh nghiệm:
 - Thêm việc mới: thêm vào `Activity` và bảng tỉ lệ `DayPart` trong `core`, thêm mảng ảnh vào `RestArt` trong `CaveArt.kt`.
 
 Vẫn thiếu (không bắt buộc, app có cảnh ghép thay): `square_bg_lit`, `square_bg_out`, `square_sleep_8`–`10`, `square_lit_9`–`10` (mục 10).
+
+## 12. Bãi cỏ trước cửa hang (3 ảnh cần ngay, 02/01/2027)
+
+Hang đóng thì cả hội ở **ngoài**, trước cửa hang có tảng đá chắn. MU đang thua thì đá hé ra, ánh lửa hắt ra ngoài.
+App đang dùng **ảnh tạm** vẽ bằng code, đúng tên và đúng khổ. Có ảnh thật thì chạy một lệnh là thay.
+
+**Bố cục bắt buộc** (phần trăm tính từ mép trên ảnh, app đặt người và bảng điểm theo đúng chỗ này):
+
+| Khoảng | Có gì | Vì sao |
+|---|---|---|
+| 0–35% | chỉ trời và đỉnh đồi | bảng điểm và lời chào che phần này |
+| 35–57% | cửa hang và tảng đá, **chính giữa**, rộng khoảng nửa ảnh | phần duy nhất thấy rõ cửa hang |
+| 57–100% | bãi cỏ phẳng, trống, hết bề ngang | chỗ cho 10 người |
+| 68% | quả bóng nằm chính giữa | tâm vòng ngồi |
+
+**Làm theo thứ tự, trong một cuộc chat Gemini mới:**
+1. Tải lên hai ảnh mẫu: `art/incoming/chibi/bg_dark.png` (nét vẽ, màu đá) và `art/incoming/chibi/chars_sit.png` (phong cách nhân vật).
+   Muốn Gemini hiểu bố cục nhanh hơn thì tải thêm ảnh tạm `server/vaohang/web/img/outside_day.webp`.
+2. Dán đoạn 1, chỉnh tới khi đạt. **Ảnh này quyết định khung hình của cả bộ.**
+3. Tải chính ảnh 1 vừa đạt lên lại, dán đoạn 2. Rồi tải ảnh 2 lên, dán đoạn 3.
+
+**1. `outside_day.png`**
+```
+Use the attached images only as a style reference: chibi 2D cartoon, thick dark outlines, soft cel shading. Create a new vertical 9:16 image: a grassy clearing in front of a prehistoric cave, sunny calm day, completely empty of people and animals.
+Composition, very important:
+- Top third of the image: only soft blue sky, a few small clouds and the rounded top of a rocky hill. Nothing important here.
+- Just above the middle, exactly centered: the cave entrance in the rocky hill, about half of the image wide. It is completely closed by one huge round grey boulder that fills the whole entrance.
+- The whole lower part, from a little below the middle down to the bottom edge: a wide, flat, open meadow of short grass reaching both side edges, seen from slightly above. No rocks, no bushes, no trees on it.
+- In the center of the meadow: a small patch of bare dirt with one classic black-and-white soccer ball lying on it, about two thirds of the way down the image.
+No campfire, no smoke, no text, no logos, no watermark.
+```
+
+**2. `outside_night.png`** (tải ảnh 1 lên kèm đoạn này)
+```
+Edit the attached image. Keep the same size, the same framing and every outline in exactly the same place: hill, cave entrance, boulder, meadow, dirt patch and soccer ball must not move. Only change the light: now it is a calm night, deep blue starry sky with a small moon near the top, soft blue moonlight on the grass and rocks. The boulder still closes the cave completely and no light comes out. Cozy, not scary. No people, no animals, no campfire, no text.
+```
+
+**3. `outside_ajar.png`** (tải ảnh 2 lên kèm đoạn này)
+```
+Edit the attached night image. Keep the same size, the same framing and everything in exactly the same place, except the boulder: it has rolled a little to the right, so the left third of the cave entrance is now open. Warm orange firelight glows from inside the cave through that gap and spills softly onto the grass in front of it. You cannot see the fire itself, only its glow. Everything else stays in blue moonlight. No people, no animals, no campfire outside, no text.
+```
+
+**Kiểm tra trước khi lưu**
+- [ ] Ảnh dọc 9:16, tải bản lớn nhất.
+- [ ] Không người, không thú, không lửa trại, không chữ.
+- [ ] Cửa hang chính giữa, nằm trong khoảng 35–57%. Nửa dưới là cỏ trống tới sát hai mép.
+- [ ] Ảnh 1 và 2: đá chắn **kín**. Ảnh 3: khe hở bên **trái**, thấy ánh lửa.
+- [ ] Ba ảnh đặt chồng lên nhau thì đồi, cửa hang, quả bóng trùng chỗ.
+
+**Câu sửa khi Gemini vẽ lệch**
+- Cửa hang thấp quá: `Move the cave entrance and boulder higher, just above the middle of the image, and make the meadow taller.`
+- Có vật cản trên cỏ: `Remove all rocks, bushes and flowers from the meadow. Keep it flat and empty up to both side edges.`
+- Ảnh đêm bị đổi khung: tải lại ảnh 1, dán lại đoạn 2, thêm `Do not redraw. Only recolor.`
+
+**Ghép vào app:** lưu ba ảnh vào `art/incoming/outside/`, rồi chạy (cần `pip install pillow numpy`):
+```bash
+python3 android/tools/art/outside.py art/incoming/outside
+```
+Lệnh này kiểm tra tỉ lệ và độ lệch giữa ba ảnh, rồi thay ảnh tạm ở cả Android và web. Nếu chân cửa hang hoặc quả bóng lệch
+khỏi 57% / 68% thì đo lại `GRASS` và `GLOW_Y` (`CaveArt.kt`, `web/js/scene.js`). Sau đó chạy workflow **UI preview**.
+
+**Để sau, không bắt buộc:** `outside_dusk` (hoàng hôn), nền theo mùa (Tết, Noel), và dáng lo lắng khi MU đang thua:
+
+`chars_worry.png` (tải `chars_sit.png` lên kèm đoạn này)
+```
+Create a new square image: the same 6 cartoon cavemen, same order, same 3x2 grid (3 columns, 2 rows), same size. Each one sits cross-legged holding his head with both hands, eyes wide, mouth open, very worried, like a soccer fan whose team is losing. Keep the whole body inside his own cell. Solid flat pure green background (#00FF00), no floor, no shadows, no text, no logos.
+```
