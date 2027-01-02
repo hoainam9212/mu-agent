@@ -44,7 +44,10 @@ export function campfire(size, burning) {
 const CAVE_W = 1536, CAVE_H = 2752, GLOW_X = 0.5, GLOW_Y = 0.685;
 const FLOOR = [[0.12, 0.54], [0.88, 0.54], [0.95, 0.60], [0.97, 1.3], [0.03, 1.3], [0.05, 0.60]];
 
-function inFloor(x, y) {
+// Bãi cỏ trước cửa hang: đất trống từ dưới chân cửa hang trở xuống, hết bề ngang.
+const GRASS = [[0.02, 0.57], [0.98, 0.57], [0.98, 1.3], [0.02, 1.3]];
+
+function inFloor(x, y, FLOOR) {
   let inside = false;
   for (let i = 0, j = FLOOR.length - 1; i < FLOOR.length; j = i++) {
     const [xi, yi] = FLOOR[i], [xj, yj] = FLOOR[j];
@@ -97,16 +100,19 @@ export function recentSayings(cave) {
 
 /**
  * `mood` khi lửa chưa cháy: 'sit' ngồi chờ, 'cheer' nhảy mừng, 'ember' ngồi bên than hồng; null là mỗi người một việc.
+ * `outside`: hang đóng, cả hội ở bãi cỏ trước cửa hang (không có đống lửa); 'ember' thì đá hé, ánh lửa hắt ra.
+ * `fireY`: độ cao của tâm chỗ ngồi theo tỉ lệ khung, hoặc hàm nhận chiều cao khung.
  * Cảnh hang phủ kín `node`. update({ people, meId, burning, said }) giữ lại từng nhân vật giữa các lần,
  * nên ai đổi chỗ thì trượt sang chứ không nháy.
  */
 export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
   const layers = { dark: el('img', { src: `${IMG}/cave_dark.webp`, alt: '' }), day: el('img', { alt: '' }), lit: el('img', { alt: '' }) };
+  const grass = { night: el('img', { alt: '' }), day: el('img', { alt: '' }), ajar: el('img', { alt: '' }) };
   const fire = campfire(132, false);
   const stage = el('div.stage', el('div.ground'), fire);
-  const node = el('div.cave-scene', layers.dark, layers.day, layers.lit, el('div.fade'), el('div.torch'), el('div.edges'), stage);
+  const node = el('div.cave-scene', layers.dark, layers.day, layers.lit, ...Object.values(grass), el('div.fade'), el('div.torch'), el('div.edges'), stage);
   const men = new Map();
-  let state = { people: [], meId: 0, burning: false, said: new Map(), reserve: 0, mood: null };
+  let state = { people: [], meId: 0, burning: false, said: new Map(), reserve: 0, mood: null, outside: false };
   let named = 0;
 
   /** Chạm vào ai thì hiện tên người đó một lúc (không hiện sẵn: hang đông thì tên đè nhau). */
@@ -120,16 +126,24 @@ export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
   function draw() {
     const w = node.clientWidth, h = node.clientHeight;
     if (!w || !h) return;
-    const { people, meId, burning, said, mood } = state;
+    const { people, meId, burning, said, mood, outside } = state;
     // Màn hình thấp: nâng đống lửa lên, chừa chỗ cho bong bóng phía trước và các nút ở đáy.
-    const fireY = state.reserve ? Math.min(wantedFireY, (h - 272) / h) : wantedFireY;
+    const fireY = typeof wantedFireY === 'function' ? wantedFireY(h) : state.reserve ? Math.min(wantedFireY, (h - 272) / h) : wantedFireY;
     const now = localNow();
     const day = burning ? 0 : daylight(now);
     const p = placement(w, h, fireY);
     // Ảnh lớn: chỉ nạp khi cần tới.
     if (burning && !layers.lit.src) layers.lit.src = `${IMG}/cave_lit.webp`;
-    if (day > 0 && !layers.day.src) layers.day.src = `${IMG}/cave_day.webp`;
-    for (const img of Object.values(layers)) {
+    if (day > 0 && !outside && !layers.day.src) layers.day.src = `${IMG}/cave_day.webp`;
+    const ajar = outside && mood === 'ember';
+    if (outside && day < 1 && !grass.night.src) grass.night.src = `${IMG}/outside_night.webp`;
+    if (outside && day > 0 && !grass.day.src) grass.day.src = `${IMG}/outside_day.webp`;
+    if (ajar && !grass.ajar.src) grass.ajar.src = `${IMG}/outside_ajar.webp`;
+    grass.night.style.opacity = outside ? 1 : 0;
+    grass.day.style.opacity = outside ? day : 0;
+    grass.ajar.style.opacity = ajar ? 1 : 0;
+    node.classList.toggle('outside', outside);
+    for (const img of [...Object.values(layers), ...Object.values(grass)]) {
       Object.assign(img.style, { left: `${p.dx}px`, top: `${p.dy}px`, width: `${p.dw}px`, height: `${p.dh}px` });
     }
     layers.day.style.opacity = layers.day.src ? day : 0;
@@ -141,7 +155,7 @@ export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
     fire.classList.toggle('on', burning);
     fire.classList.toggle('ember', mood === 'ember');
 
-    const onFloor = (x, y) => inFloor((w / 2 + x - p.dx) / p.dw, (fireY * h + y - p.dy) / p.dh);
+    const onFloor = (x, y) => inFloor((w / 2 + x - p.dx) / p.dw, (fireY * h + y - p.dy) / p.dh, outside ? GRASS : FLOOR);
     const round = burning || mood; // quây quanh đống lửa, thay vì mỗi người một việc
     const jobs = round ? null : crew(people.map((m) => m.id), now);
     const seats = round ? fireSeats(people, avatarScale, onFloor) : restSeats(people.map((m) => m.id), w / 2 - 6);

@@ -14,6 +14,7 @@ ORDER = [
     "restAlarm", "homeClosedDay", "homeClosedNight", "squareDay", "squareDayTen",
     "groupCards", "groupMenuOwner", "groupMenuMember", "groupMenuPending", "groupRename", "groupLeaveOwner", "groupDelete",
     "homeNewcomer", "homeLoading", "homeOffline", "caveOffline", "homeLongName", "homeLive",
+    "sceneDay", "sceneWinning", "sceneLosing", "sceneTen", "sceneOpen", "sceneAdd",
 ]
 WIDTH = 540
 

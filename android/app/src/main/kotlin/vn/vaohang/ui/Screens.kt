@@ -42,9 +42,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
@@ -77,12 +78,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -109,6 +112,7 @@ import vn.vaohang.core.LightsOut
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import kotlin.math.PI
 import kotlin.math.abs
@@ -169,10 +173,6 @@ private fun Kicker(text: String, color: Color = Gold) =
 @Composable
 private fun Body(text: String, color: Color = Mute, modifier: Modifier = Modifier, align: TextAlign? = null) =
     Text(text, color = color, fontSize = 15.sp, lineHeight = 21.sp, modifier = modifier, textAlign = align)
-
-@Composable
-private fun SectionTitle(text: String) =
-    Text(text, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
 
 /**
  * Nút "đất nặn": có độ dày (lớp đáy sẫm), mặt trên bóng nhẹ; bấm vào thì lún xuống.
@@ -396,16 +396,19 @@ fun OnboardingScreen(busy: Boolean, onDone: (String, Boolean, Boolean) -> Unit) 
 
 private val Weekdays = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
 
-@Composable
-private fun NextMatchCard(m: MatchDto) {
-    val kickoff = remember(m.kickoff) { runCatching { Instant.parse(m.kickoff) }.getOrNull() } ?: return
-    val now = rememberNow()
-    val local = kickoff.atZone(now.zone)
-    val left = Duration.between(now.toInstant(), kickoff)
+/** Những gì màn chính cần biết về trận tới hoặc trận đang đá. */
+private class MatchLook(m: MatchDto, now: ZonedDateTime) {
+    private val kickoff = runCatching { Instant.parse(m.kickoff) }.getOrDefault(Instant.EPOCH)
+    private val local = kickoff.atZone(now.zone)
+    private val left = Duration.between(now.toInstant(), kickoff)
+    private val scored = m.status == "LIVE" && m.muGoals != null && m.oppGoals != null
     val live = m.status == "LIVE" || left.isNegative
-    val between = if (m.status == "LIVE" && m.muGoals != null && m.oppGoals != null) {
-        if (m.home) "${m.muGoals} – ${m.oppGoals}" else "${m.oppGoals} – ${m.muGoals}"
-    } else "–"
+    val teams = if (m.home) "MU" to m.opponent else m.opponent to "MU"
+    val between = when {
+        !scored -> "–"
+        m.home -> "${m.muGoals} – ${m.oppGoals}"
+        else -> "${m.oppGoals} – ${m.muGoals}"
+    }
     val countdown = when {
         live -> "Đang đá"
         left.toHours() < 1 -> "còn ${left.toMinutes()} phút"
@@ -413,33 +416,51 @@ private fun NextMatchCard(m: MatchDto) {
         // Đếm theo ngày trên lịch: tối T5 nhìn trận sáng T7 là "còn 2 ngày", dù chưa đủ 48 giờ.
         else -> "còn ${ChronoUnit.DAYS.between(now.toLocalDate(), local.toLocalDate())} ngày"
     }
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(RedDeep, MuRed)))
-            .padding(20.dp),
+    val detail = "${m.competition} · ${Weekdays[local.dayOfWeek.value - 1]} ${local.dayOfMonth}/${local.monthValue} · " +
+        "%02d:%02d".format(local.hour, local.minute) + if (local.hour < 6) "  🌙" else ""
+
+    /** Cả hội đang làm gì; null là ngày thường. */
+    val mood: CrewMood? = when {
+        !live && left.toMinutes() > 60 -> null
+        !scored || m.muGoals == m.oppGoals -> CrewMood.WAIT
+        m.muGoals!! > m.oppGoals!! -> CrewMood.CHEER
+        else -> CrewMood.WORRY
+    }
+}
+
+/** Bảng điểm treo trên cảnh ở màn chính. */
+@Composable
+private fun MatchBoard(m: MatchLook) {
+    val shape = RoundedCornerShape(20.dp)
+    val paint = if (m.live) listOf(RedDeep, MuRed) else listOf(CaveBlack.copy(alpha = 0.62f), CaveBlack.copy(alpha = 0.62f))
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(paint)).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text("⚽", fontSize = 96.sp, modifier = Modifier.align(Alignment.CenterEnd).offset(x = 36.dp).alpha(0.10f))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!live) {
-                    Kicker("TRẬN TỚI", Color.White.copy(alpha = 0.8f))
-                    Spacer(Modifier.width(10.dp))
-                }
-                Text(
-                    countdown, color = CaveBlack, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Gold).padding(horizontal = 10.dp, vertical = 3.dp),
-                )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!m.live) {
+                Kicker("TRẬN TỚI", Mute)
+                Spacer(Modifier.width(10.dp))
             }
             Text(
-                if (m.home) "MU  $between  ${m.opponent}" else "${m.opponent}  $between  MU",
-                color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
-            )
-            Text(
-                "${m.competition} · ${Weekdays[local.dayOfWeek.value - 1]} ${local.dayOfMonth}/${local.monthValue} · " +
-                    "%02d:%02d".format(local.hour, local.minute) + if (local.hour < 6) "  🌙" else "",
-                color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp,
+                m.countdown, color = CaveBlack, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Gold).padding(horizontal = 10.dp, vertical = 3.dp),
             )
         }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            @Composable
+            fun team(name: String) = Text(
+                name, color = Color.White, fontSize = 20.sp, lineHeight = 24.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false),
+            )
+            team(m.teams.first)
+            Text(
+                m.between, color = if (m.live) Color.White else Gold, fontSize = if (m.live) 30.sp else 20.sp, lineHeight = 34.sp, maxLines = 1,
+                fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
+            )
+            team(m.teams.second)
+        }
+        Text(m.detail, color = Ink.copy(alpha = 0.8f), fontSize = 13.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -492,74 +513,124 @@ private fun GroupTaskDialog(group: GroupDto, task: GroupTask, actions: UiActions
 }
 
 @Composable
-private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions, menuEnabled: Boolean, onMenu: () -> Unit, onReject: (Member) -> Unit) {
+private fun InviteCode(group: GroupDto, code: String, onSent: () -> Unit = {}) {
     val context = LocalContext.current
-    val cave = group.cave
-    val open = cave != null && cave.status == "OPEN"
-    val now = rememberNow().toLocalDateTime()
-    // Hang đóng: mỗi người một việc theo giờ trên máy, chỉ để trang trí.
-    val resting = if (open) emptyMap() else ActivityRules.crew(group.members.map { it.id }, now)
-    val shape = RoundedCornerShape(24.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(shape)
-            .background(Brush.verticalGradient(if (open) listOf(Color(0xFF3A1411), Rock) else listOf(RockLight, Rock)))
-            .border(1.5.dp, if (open) Brush.linearGradient(listOf(MuRed, Ember, Gold)) else SolidColor(RockEdge), shape)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CaveBlack.copy(alpha = 0.5f)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Column(Modifier.weight(1f)) {
+            Kicker("🔑 MÃ MỜI", Mute)
+            Text(code, color = Gold, fontSize = 28.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, letterSpacing = 4.sp)
+        }
+        GhostButton("📤 Gửi", onClick = {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(
+                Intent.EXTRA_TEXT,
+                "Vào hội \"${group.name}\" trên app Vào Hang nhé – MU thua thì cả hội vào hang 🔥\nMã mời: $code\n${BuildConfig.SERVER_URL.trimEnd('/')}/#ma=$code",
+            )
+            context.startActivity(Intent.createChooser(send, "Gửi mã mời"))
+            onSent()
+        })
+    }
+}
+
+/** Việc của hội đang xem, nằm dưới cảnh. [named]: nhiều hội thì tên đã sáng ở hàng nút chọn hội. */
+@Composable
+private fun GroupPanel(
+    group: GroupDto, named: Boolean, mood: CrewMood?, actions: UiActions, menuEnabled: Boolean, onMenu: () -> Unit, onReject: (Member) -> Unit,
+) {
+    val cave = group.cave
+    val open = cave?.status == "OPEN"
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CaveMouth(open, Modifier.size(84.dp, 70.dp))
-            Spacer(Modifier.width(14.dp))
+            CaveMouth(open, Modifier.size(58.dp, 48.dp), ajar = !open && mood == CrewMood.WORRY)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(group.name, color = Ink, fontSize = 22.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold)
-                if (group.status == "pending") Text("⏳ Chờ duyệt", color = Mute, fontSize = 14.sp)
-                else Text("👥 ${group.members.size}" + if (open) "" else "  ·  MU thua → 🔥", color = Mute, fontSize = 14.sp)
+                if (named) Text(group.name, color = Ink, fontSize = 22.sp, lineHeight = 26.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold)
+                if (group.status == "pending") Text("⏳ Chờ duyệt", color = Mute, fontSize = 15.sp)
+                else Text("👥 ${group.members.size}" + if (open) "" else "  ·  MU thua → 🔥", color = Mute, fontSize = 15.sp)
             }
-            TextButton(
-                onClick = onMenu, enabled = menuEnabled, contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.align(Alignment.Top).offset(x = 10.dp, y = (-10).dp).size(48.dp),
-            ) {
+            TextButton(onClick = onMenu, enabled = menuEnabled, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) {
                 Text("⋯", color = Mute, fontSize = 26.sp, modifier = Modifier.clearAndSetSemantics { contentDescription = "Tuỳ chọn hội ${group.name}" })
             }
         }
-        if (group.status == "pending") return@Column
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = if (open) Alignment.Top else Alignment.Bottom,
-        ) {
-            group.members.forEach { Caveman(it.nickname, it.id, width = 46.dp, me = it.id == meId, activity = resting[it.id]) }
-        }
-        if (open) {
+        if (open && cave != null) {
             FireButton("🔥  Vào hang", onClick = { actions.openCave(cave.id) }, pulse = true, modifier = Modifier.fillMaxWidth())
         }
-        group.inviteCode?.let { code ->
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CaveBlack.copy(alpha = 0.5f)).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Kicker("🔑 MÃ MỜI", Mute)
-                    Text(code, color = Gold, fontSize = 28.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, letterSpacing = 4.sp)
-                }
-                GhostButton("📤 Gửi", onClick = {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(
-                        Intent.EXTRA_TEXT,
-                        "Vào hội \"${group.name}\" trên app Vào Hang nhé – MU thua thì cả hội vào hang 🔥\nMã mời: $code\n${BuildConfig.SERVER_URL.trimEnd('/')}/#ma=$code",
-                    )
-                    context.startActivity(Intent.createChooser(send, "Gửi mã mời"))
-                })
-            }
-        }
+        // Hội mới có một mình thì mời anh em là việc chính; đông rồi thì mã nằm trong nút ＋.
+        if (group.members.size < 2) group.inviteCode?.let { InviteCode(group, it) }
         group.pending.forEach { p ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Caveman(p.nickname, p.id, width = 36.dp, showName = false)
-                Text("${p.nickname} 🙋", color = Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text("${p.nickname} 🙋", color = Ink, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
                 TextButton(onClick = { onReject(p) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) {
                     Text("✕", color = Mute, fontSize = 18.sp, modifier = Modifier.clearAndSetSemantics { contentDescription = "Từ chối ${p.nickname}" })
                 }
                 FireButton("✓ Duyệt", onClick = { actions.approve(group.id, p.id) })
             }
         }
+    }
+}
+
+/** Hàng nút chọn hội: 🔥 là hang đang mở, số đỏ là số người chờ duyệt. */
+@Composable
+private fun GroupTabs(groups: List<GroupDto>, chosen: Long?, onPick: (Long) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        groups.forEach { g ->
+            val on = g.id == chosen
+            val shape = RoundedCornerShape(50)
+            Row(
+                Modifier.height(48.dp).clip(shape).background(if (on) RockLight else Rock)
+                    .border(1.5.dp, if (on) Gold else Color.Transparent, shape)
+                    .selectable(selected = on, role = Role.Tab) { onPick(g.id) }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    (if (g.cave?.status == "OPEN") "🔥 " else "") + g.name, color = if (on) Gold else Mute, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp),
+                )
+                if (g.pending.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${g.pending.size}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(shape).background(MuRed).padding(horizontal = 7.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(sign: String, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(RoundedCornerShape(50)).background(CaveBlack.copy(alpha = 0.6f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(sign, color = Ink, fontSize = 22.sp, modifier = Modifier.clearAndSetSemantics { contentDescription = label }) }
+}
+
+private val CampHeight = 330.dp
+private const val CAMP_SCALE = 0.86f
+
+/** Nửa trên màn chính. Hang đóng: cả hội ngoài bãi cỏ. Hang mở: nhìn vào trong hang, lửa đang cháy. */
+@Composable
+private fun HomeScene(people: List<Member>, meId: Long, open: Boolean, mood: CrewMood?, modifier: Modifier = Modifier) {
+    val now = rememberNow().toLocalDateTime()
+    val daylight = Daylight.at(now.toLocalTime())
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val fireY = (maxHeight - 148.dp) / maxHeight
+        if (open) CaveBackdrop(fireOn = true, fireY = fireY, shadeEdges = false) {}
+        else OutsideBackdrop(daylight, ajar = mood == CrewMood.WORRY, fireY = fireY, modifier = Modifier.matchParentSize())
+        val floor = remember(maxWidth, maxHeight, open) { caveFloorTest(maxWidth.value, maxHeight.value, fireY, outside = !open) }
+        CampScene(
+            people, meId, burning = open, height = CampHeight, onFloor = floor, showFire = open, avatarScale = 0.92f,
+            resting = if (open || mood != null) emptyMap() else ActivityRules.crew(people.map { it.id }, now),
+            restHalfWidth = maxWidth.value / 2 - 6f, daylight = daylight, tapNames = true, mood = if (open) null else mood,
+            // Gốc đống lửa của CampScene nằm ở 0,69 chiều cao khung: đặt trùng điểm giữa của ảnh nền, thu nhỏ quanh điểm đó.
+            modifier = Modifier.offset(y = maxHeight * fireY - CampHeight * 0.69f)
+                .graphicsLayer { scaleX = CAMP_SCALE; scaleY = CAMP_SCALE; transformOrigin = TransformOrigin(0.5f, 0.69f) },
+        )
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(90.dp).background(Brush.verticalGradient(listOf(Color.Transparent, CaveBlack))))
     }
 }
 
@@ -584,9 +655,9 @@ private fun GhostCard() {
     Box(Modifier.fillMaxWidth().height(150.dp).alpha(fade).clip(RoundedCornerShape(24.dp)).background(RockLight))
 }
 
-/** [menuOf], [task]: mở sẵn menu hoặc hộp hỏi của một hội, cho ảnh chụp thử. */
+/** [menuOf], [task], [addOpen]: mở sẵn menu, hộp hỏi của một hội hoặc nút ＋, cho ảnh chụp thử. */
 @Composable
-fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: Pair<Long, GroupTask>? = null) {
+fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: Pair<Long, GroupTask>? = null, addOpen: Boolean = false) {
     var creating by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(menuOf) }
@@ -604,46 +675,74 @@ fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: P
             }
         }
     }
-    // Chưa có hội thì việc đầu tiên là vào hội: hai nút lên trước, trận tới xuống dưới.
+    var chosen by remember { mutableStateOf<Long?>(null) }
+    var adding by remember { mutableStateOf(addOpen) }
+    BackHandler(enabled = adding) { adding = false }
     val newcomer = state.loaded && state.groups.isEmpty()
-    LazyColumn(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(CaveDeep, CaveBlack))).systemBarsPadding(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Kicker("VÀO HANG")
-                    Text(
-                        "Chào ${state.nickname ?: "anh em"} 👋 ✏️", color = Ink, fontSize = 28.sp, lineHeight = 36.sp,
-                        modifier = Modifier.clickable(onClickLabel = "Đổi biệt danh") { renaming = true }, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
+    // Hang đang mở thì xem hội đó trước; còn lại giữ hội đang chọn.
+    val group = state.groups.firstOrNull { it.id == chosen } ?: state.groups.firstOrNull { it.cave?.status == "OPEN" } ?: state.groups.firstOrNull()
+    val now = rememberNow()
+    val match = state.nextMatch?.let { MatchLook(it, now) }
+    val open = group?.cave?.status == "OPEN"
+    val people = when {
+        group != null -> group.members.ifEmpty { listOf(Member(state.meId, state.nickname ?: "Bạn")) }
+        newcomer -> DemoCrew
+        else -> emptyList()
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(CaveBlack)) {
+        val sceneHeight = maxOf(maxHeight * 0.62f, 500.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(sceneHeight)) {
+                HomeScene(people, state.meId, open, match?.mood, Modifier.matchParentSize())
+                Column(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Kicker("VÀO HANG")
+                            Text(
+                                "Chào ${state.nickname ?: "anh em"} 👋 ✏️", color = Ink, fontSize = 24.sp, lineHeight = 31.sp,
+                                fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
+                                style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 8f)),
+                                modifier = Modifier.clickable(onClickLabel = "Đổi biệt danh") { renaming = true },
+                            )
+                        }
+                        RoundButton("↻", "Tải lại", actions::refreshGroups)
+                        if (!newcomer) RoundButton("＋", "Thêm hội") { adding = true }
+                    }
+                    match?.let { MatchBoard(it) }
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (state.offline) OfflineCard(actions::refreshGroups)
+                if (newcomer) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FireButton("＋  Tạo hội", onClick = { creating = true }, modifier = Modifier.weight(1f))
+                        GhostButton("🔑  Nhập mã", onClick = { joining = true }, modifier = Modifier.weight(1f))
+                    }
+                }
+                if (state.groups.size > 1) GroupTabs(state.groups, group?.id) { chosen = it }
+                if (group != null) {
+                    GroupPanel(
+                        group, named = state.groups.size == 1, mood = match?.mood, actions = actions, menuEnabled = !state.busy,
+                        onMenu = { menu = group.id }, onReject = { rejecting = group.id to it },
                     )
-                }
-                TextButton(onClick = actions::refreshGroups) { Text("↻", color = Mute, fontSize = 24.sp) }
+                } else if (!state.loaded && !state.offline) GhostCard()
             }
         }
-        if (state.offline) item { OfflineCard(actions::refreshGroups) }
-        if (!newcomer) state.nextMatch?.let { m -> item { NextMatchCard(m) } }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FireButton("＋  Tạo hội", onClick = { creating = true }, modifier = Modifier.weight(1f))
-                GhostButton("🔑  Nhập mã", onClick = { joining = true }, modifier = Modifier.weight(1f))
+    }
+    if (adding) {
+        BottomSheet(onClose = { adding = false }) {
+            group?.inviteCode?.let { code ->
+                Text(group.name, color = Ink, fontSize = 22.sp, lineHeight = 26.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold)
+                InviteCode(group, code) { adding = false }
             }
-        }
-        if (!state.loaded) {
-            if (!state.offline) item { GhostCard() }
-        } else if (newcomer) {
-            item {
-                Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Campfire(burning = false, modifier = Modifier.size(120.dp))
-                    Text("Chưa có hội nào", color = Mute, fontSize = 16.sp)
-                }
-            }
-            state.nextMatch?.let { m -> item { NextMatchCard(m) } }
-        } else {
-            item { SectionTitle("Hội anh em") }
-            items(state.groups, key = { it.id }) { GroupCard(it, state.meId, actions, menuEnabled = !state.busy, onMenu = { menu = it.id }, onReject = { p -> rejecting = it.id to p }) }
+            MenuItem("＋", "Tạo hội") { adding = false; creating = true }
+            MenuItem("🔑", "Nhập mã") { adding = false; joining = true }
         }
     }
     // Tìm lại theo id: hội vừa biến mất khỏi danh sách thì menu cũng tự đóng.

@@ -208,6 +208,28 @@ class ScreensPreviewTest {
         HomeScreen(UiState(Screen.Home, groups = groups, nickname = "Nam", meId = 1, nextMatch = live), NoActions)
     }
 
+    private fun live(mu: Int, opp: Int) = MatchDto(3, FIXED.toInstant().toString(), "Brighton Hove", "Premier League", home = false, status = "LIVE", muGoals = mu, oppGoals = opp)
+
+    private fun scene(at: String, match: MatchDto, people: List<Member> = crew, open: Boolean = false, add: Boolean = false) = shot(at) {
+        val groups = listOf(
+            GroupDto(1, "Hội Tối Cổ", "approved", isOwner = true, members = people, inviteCode = "QXGEGT", cave = if (open) CaveRef(7, "OPEN") else null),
+            GroupDto(2, "Hội cấp 3", "approved", isOwner = false, members = crew.take(3)),
+        )
+        HomeScreen(UiState(Screen.Home, groups = groups, nickname = "Nam", meId = 1, nextMatch = match), NoActions, addOpen = add)
+    }
+
+    @Test fun sceneDay() = scene("15:30", soon)
+
+    @Test fun sceneWinning() = scene("23:30", live(2, 1))
+
+    @Test fun sceneLosing() = scene("23:30", live(0, 2))
+
+    @Test fun sceneTen() = scene("23:30", live(0, 2), ten)
+
+    @Test fun sceneOpen() = scene("23:30", soon, open = true)
+
+    @Test fun sceneAdd() = scene("15:30", soon, add = true)
+
     @Test fun homeLongName() = shot { HomeScreen(UiState(Screen.Home, nickname = "Van der Nam Tối Cổ", meId = 1), NoActions) }
 
     @Test fun homeOffline() = shot {
