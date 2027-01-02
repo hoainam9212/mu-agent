@@ -1,5 +1,11 @@
 # Bàn giao giữa các phiên (cập nhật 31/12/2026, đêm)
 
+## Bản dựng thử: màn chính mới (02/01/2027, chỉ web, chờ chủ dự án xem, chưa gộp)
+Nằm trên nhánh `claude/gracious-goodall-q3nog8`, sau commit `88c3705`. Muốn phát hành 0.2.4 mà không có bản này thì gộp tới `88c3705`.
+Cảnh hang chiếm nửa trên, bảng điểm treo trong hang, cả hội đổi dáng theo trận (`crewMood` trong `web/js/screens.js`): ngày thường mỗi người
+một việc; còn dưới 60 phút hoặc đang hoà thì quây quanh lửa; MU dẫn thì nhảy; MU thua thì than hồng, tảng đá hé. Tạo hội, nhập mã, mã mời
+nằm trong nút ＋; nhiều hội thì có hàng nút chọn hội. Android chưa đổi. Ảnh: `docs/ui-preview/web-man-chinh-moi-*.jpg`.
+
 ## Bản 0.2.4: phần còn lại của bảng đánh giá, tỷ số trận đang đá (02/01/2027, nhánh `claude/gracious-goodall-q3nog8`, chờ duyệt chữ, chưa gộp)
 Gồm cả 0.2.2 và 0.2.3: chỉ cần deploy và ký một lần bản này. Không đổi cấu trúc database.
 - **Tỷ số trận đang đá** trên thẻ trận (web, Android). Máy chủ hỏi football-data mỗi phút từ lúc bóng lăn (`LIVE_SCORE_INTERVAL_S`, mặc định 50,

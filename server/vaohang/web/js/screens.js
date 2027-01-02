@@ -1,7 +1,6 @@
 // Các màn hình. Mỗi hàm trả về { node, … }; dữ liệu và hành động do app.js đưa vào.
 
-import { crew, localNow } from './activity.js';
-import { campfire, caveMouth, caveman, caveScene, confetti, recentSayings } from './scene.js';
+import { caveMouth, caveman, caveScene, confetti, recentSayings } from './scene.js';
 import { ask, clay, confirmAction, el, sheet, svg } from './ui.js';
 
 const FIRE_MINUTES = 30; // LIGHT_MINUTES trên máy chủ
@@ -63,25 +62,39 @@ export function onboardingScreen({ register }) {
 
 const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
-function matchCard(match) {
+function readMatch(match) {
   const kickoff = new Date(match.kickoff);
   const minutes = Math.floor((kickoff - Date.now()) / 60000);
   // Đếm theo ngày trên lịch: tối T5 nhìn trận sáng T7 là "còn 2 ngày", dù chưa đủ 48 giờ.
   const midnight = (t) => new Date(t.getFullYear(), t.getMonth(), t.getDate());
   const days = Math.round((midnight(kickoff) - midnight(new Date())) / 864e5);
   const live = match.status === 'LIVE' || minutes < 0;
+  const scored = match.status === 'LIVE' && Number.isInteger(match.mu_goals) && Number.isInteger(match.opp_goals);
   const goals = match.home ? [match.mu_goals, match.opp_goals] : [match.opp_goals, match.mu_goals];
-  const between = match.status === 'LIVE' && goals.every(Number.isInteger) ? goals.join(' – ') : '–';
-  const countdown = live ? 'Đang đá'
-    : minutes < 60 ? `còn ${minutes} phút`
-      : minutes < 1440 ? `còn ${Math.floor(minutes / 60)} giờ` : `còn ${days} ngày`;
   const two = (n) => String(n).padStart(2, '0');
   const when = `${WEEKDAYS[kickoff.getDay()]} ${kickoff.getDate()}/${kickoff.getMonth() + 1} · ${two(kickoff.getHours())}:${two(kickoff.getMinutes())}`;
-  return el('section.card.match',
-    el('div.ball', { 'aria-hidden': 'true' }, '⚽'),
-    el('div.row', !live && el('span.kicker', 'TRẬN TỚI'), el('span.pill', countdown)),
-    el('h2', match.home ? `MU  ${between}  ${match.opponent}` : `${match.opponent}  ${between}  MU`),
-    el('p', [match.competition, when].filter(Boolean).join(' · ') + (kickoff.getHours() < 6 ? '  🌙' : '')));
+  return {
+    live, minutes,
+    teams: match.home ? ['MU', match.opponent] : [match.opponent, 'MU'],
+    between: scored ? goals.join(' – ') : '–',
+    lead: scored ? Math.sign(match.mu_goals - match.opp_goals) : 0,
+    countdown: live ? 'Đang đá' : minutes < 60 ? `còn ${minutes} phút` : minutes < 1440 ? `còn ${Math.floor(minutes / 60)} giờ` : `còn ${days} ngày`,
+    detail: [match.competition, when].filter(Boolean).join(' · ') + (kickoff.getHours() < 6 ? '  🌙' : ''),
+  };
+}
+
+/** Bảng điểm treo trong hang. */
+function scoreboard(m) {
+  return el(`section.board${m.live ? '.live' : ''}`,
+    el('div.row', !m.live && el('span.kicker', 'TRẬN TỚI'), el('span.pill', m.countdown)),
+    el('h2', el('span', m.teams[0]), el('b', m.between), el('span', m.teams[1])),
+    el('p', m.detail));
+}
+
+/** Cả hội đang làm gì: theo trận đang đá hoặc sắp đá. null: ngày thường. */
+function crewMood(m) {
+  if (!m || (!m.live && m.minutes > 60)) return null;
+  return m.lead > 0 ? 'cheer' : m.lead < 0 ? 'ember' : 'sit';
 }
 
 function pushCard(push, actions) {
@@ -123,52 +136,78 @@ function groupMenu(group, actions) {
   });
 }
 
-function groupCard(group, meId, actions) {
+/** Việc của hội đang xem, nằm dưới cảnh hang. */
+function groupPanel(group, named, mood, actions) {
   const open = group.cave?.status === 'OPEN';
-  const pending = group.status === 'pending';
-  const head = el('div.row', caveMouth(open), el('div.grow',
-    el('h2', group.name), el('p', pending ? '⏳ Chờ duyệt' : `👥 ${group.members.length}${open ? '' : '  ·  MU thua → 🔥'}`)),
-  el('button.text.more', { type: 'button', 'aria-label': `Tuỳ chọn hội ${group.name}`, onclick: () => groupMenu(group, actions) }, '⋯'));
-  if (pending) return el('section.card.group', head);
-  // Hang đóng: mỗi người một việc theo giờ trên máy, chỉ để trang trí.
-  const jobs = open ? null : crew(group.members.map((m) => m.id), localNow());
-  return el(`section.card.group${open ? '.open' : ''}`, head,
-    el('div.members', group.members.map((m) => person(m.id, 46, { action: open ? 'SIT' : jobs.get(m.id), me: m.id === meId }, m.nickname))),
+  const waiting = group.status === 'pending';
+  return el('section.panel-group',
+    el('div.row', caveMouth(open, !open && mood === 'ember'), el('div.grow',
+      named && el('h2', group.name), el('p', waiting ? '⏳ Chờ duyệt' : `👥 ${group.members.length}${open ? '' : '  ·  MU thua → 🔥'}`)),
+    el('button.text.more', { type: 'button', 'aria-label': `Tuỳ chọn hội ${group.name}`, onclick: () => groupMenu(group, actions) }, '⋯')),
     open && clay('🔥  Vào hang', () => actions.openCave(group.cave.id), { pulse: true }),
-    group.invite_code && codeBox(group.invite_code, clay('📤 Gửi', () => actions.shareCode(group), { kind: 'stone' })),
+    // Hội mới có một mình thì mời anh em là việc chính; đông rồi thì mã nằm trong nút ＋.
+    group.invite_code && group.members.length < 2 && codeBox(group.invite_code, clay('📤 Gửi', () => actions.shareCode(group), { kind: 'stone' })),
     (group.pending || []).map((p) => el('div.row', person(p.id, 36, { action: 'SIT' }),
       el('span.grow.name', `${p.nickname} 🙋`),
       el('button.text.reject', { type: 'button', 'aria-label': `Từ chối ${p.nickname}`, onclick: () => confirmAction(
-        `Từ chối ${p.nickname}?`, null, 'Từ chối', () => actions.reject(group.id, p.id)) }, '✕'), clay('✓ Duyệt', () => actions.approve(group.id, p.id)))));
+        `Từ chối ${p.nickname}?`, null, 'Từ chối', () => actions.reject(group.id, p.id)) }, '✕'),
+      clay('✓ Duyệt', () => actions.approve(group.id, p.id)))));
 }
 
 export function homeScreen(actions) {
-  const node = el('main.screen.home');
-  let last = null;
+  const scene = caveScene({ fireY: 0.69, avatarScale: 0.92 });
+  const stage = el('div.home-scene', scene.node);
+  const head = el('header.row'), board = el('div.board-slot'), body = el('div.home-body');
+  const node = el('main.screen.home', stage, el('div.home-top', head, board), body);
+  let last = null, chosen = null;
+
+  const createGroup = () => ask('Đặt tên hội', 'Tạo hội', actions.createGroup, { max: GROUP_NAME_MAX });
+  const enterCode = () => ask('Mã mời (6 ký tự)', 'Xin vào', actions.joinGroup, { code: true });
+  const plusMenu = (group) => sheet((close) => {
+    const item = (sign, text, act) => el('button.line.plain', { type: 'button', onclick: () => { close(); act(); } },
+      el('i', { 'aria-hidden': 'true' }, sign), el('span', text));
+    return [
+      group?.invite_code && el('h2', group.name),
+      group?.invite_code && codeBox(group.invite_code, clay('📤 Gửi', () => { close(); actions.shareCode(group); }, { kind: 'stone' })),
+      item('＋', 'Tạo hội', createGroup), item('🔑', 'Nhập mã', enterCode),
+    ].filter(Boolean);
+  });
+
   const draw = (data) => {
     last = data;
     const { nickname, meId, groups, match, push, offline } = data;
     // Đang mở bộ chọn giờ thì không vẽ lại, kẻo nó đóng mất.
     if (node.contains(document.activeElement) && document.activeElement.type === 'time') return;
-    const scrolled = [...node.querySelectorAll('.members')].map((m) => m.scrollLeft);
-    // Chưa có hội thì việc đầu tiên là vào hội: hai nút lên trước, trận tới và thông báo xuống dưới.
+    // Hang đang mở thì xem hội đó trước; còn lại giữ hội đang chọn.
+    const group = groups?.find((g) => g.id === chosen) || groups?.find((g) => g.cave?.status === 'OPEN') || groups?.[0];
+    const m = match && readMatch(match);
+    const open = group?.cave?.status === 'OPEN';
+    const mood = open ? null : crewMood(m);
     const newcomer = groups?.length === 0;
-    const news = [match && matchCard(match), push && !push.on && pushCard(push, actions)].filter(Boolean);
-    node.replaceChildren(
-      el('header.row', el('div.grow', el('span.kicker.gold', 'VÀO HANG'), el('button.hello', {
+    scene.update({
+      people: group ? group.members || [{ id: meId, nickname: nickname || 'Bạn' }] : newcomer ? DEMO_CREW : [],
+      meId, burning: open, mood,
+    });
+    head.replaceChildren(
+      el('div.grow', el('span.kicker.gold', 'VÀO HANG'), el('button.hello', {
         type: 'button', title: 'Đổi biệt danh', onclick: () => ask('Biệt danh trong hang', 'Lưu', actions.rename, { value: nickname || '' }),
       }, el('h1', `Chào ${nickname || 'anh em'} 👋`, el('small', { 'aria-hidden': 'true' }, ' ✏️')))),
-        el('button.text.refresh', { type: 'button', 'aria-label': 'Tải lại', onclick: actions.refresh }, '↻')),
-      ...(offline ? [el('section.card.offline.row', el('h2.grow', '📡 Mất kết nối'), clay('Thử lại', actions.refresh, { kind: 'stone' }))] : []),
-      ...(newcomer ? [] : news),
-      el('div.pair', clay('＋  Tạo hội', () => ask('Đặt tên hội', 'Tạo hội', actions.createGroup, { max: GROUP_NAME_MAX })),
-        clay('🔑  Nhập mã', () => ask('Mã mời (6 ký tự)', 'Xin vào', actions.joinGroup, { code: true }), { kind: 'stone' })),
-      ...(groups === null ? (offline ? [] : [el('div.card.ghost', { 'aria-hidden': 'true' })])
-        : groups.length ? [el('h3', 'Hội anh em'), ...groups.map((g) => groupCard(g, meId, actions))]
-          : [el('div.empty', campfire(120, false), el('p', 'Chưa có hội nào')), ...news]),
-      ...(push?.on ? [pushCard(push, actions)] : []),
-    );
-    node.querySelectorAll('.members').forEach((m, i) => { m.scrollLeft = scrolled[i] || 0; });
+      el('button.round', { type: 'button', 'aria-label': 'Tải lại', onclick: actions.refresh }, '↻'),
+      ...(newcomer ? [] : [el('button.round', { type: 'button', 'aria-label': 'Thêm hội', onclick: () => plusMenu(group) }, '＋')]));
+    board.replaceChildren(...(m ? [scoreboard(m)] : []));
+    const scrolled = body.querySelector('.tabs')?.scrollLeft || 0;
+    body.replaceChildren(...[
+      offline && el('section.card.offline.row', el('h2.grow', '📡 Mất kết nối'), clay('Thử lại', actions.refresh, { kind: 'stone' })),
+      newcomer && el('div.pair', clay('＋  Tạo hội', createGroup), clay('🔑  Nhập mã', enterCode, { kind: 'stone' })),
+      groups?.length > 1 && el('div.tabs', { role: 'tablist' }, groups.map((g) => el('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(g === group), onclick: () => { chosen = g.id; draw(last); },
+      }, `${g.cave?.status === 'OPEN' ? '🔥 ' : ''}${g.name}`, g.pending?.length > 0 && el('i', String(g.pending.length))))),
+      group && groupPanel(group, groups.length === 1, mood, actions), // nhiều hội thì tên đã sáng ở hàng nút
+      groups === null && !offline && el('div.card.ghost', { 'aria-hidden': 'true' }),
+      push && pushCard(push, actions),
+    ].filter(Boolean));
+    const tabs = body.querySelector('.tabs');
+    if (tabs) tabs.scrollLeft = scrolled;
   };
   return { node, update: draw, tick: () => last && draw(last) };
 }

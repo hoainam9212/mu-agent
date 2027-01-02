@@ -96,6 +96,7 @@ export function recentSayings(cave) {
 }
 
 /**
+ * `mood` khi lửa chưa cháy: 'sit' ngồi chờ, 'cheer' nhảy mừng, 'ember' ngồi bên than hồng; null là mỗi người một việc.
  * Cảnh hang phủ kín `node`. update({ people, meId, burning, said }) giữ lại từng nhân vật giữa các lần,
  * nên ai đổi chỗ thì trượt sang chứ không nháy.
  */
@@ -105,7 +106,7 @@ export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
   const stage = el('div.stage', el('div.ground'), fire);
   const node = el('div.cave-scene', layers.dark, layers.day, layers.lit, el('div.fade'), el('div.torch'), el('div.edges'), stage);
   const men = new Map();
-  let state = { people: [], meId: 0, burning: false, said: new Map(), reserve: 0 };
+  let state = { people: [], meId: 0, burning: false, said: new Map(), reserve: 0, mood: null };
   let named = 0;
 
   /** Chạm vào ai thì hiện tên người đó một lúc (không hiện sẵn: hang đông thì tên đè nhau). */
@@ -119,7 +120,7 @@ export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
   function draw() {
     const w = node.clientWidth, h = node.clientHeight;
     if (!w || !h) return;
-    const { people, meId, burning, said } = state;
+    const { people, meId, burning, said, mood } = state;
     // Màn hình thấp: nâng đống lửa lên, chừa chỗ cho bong bóng phía trước và các nút ở đáy.
     const fireY = state.reserve ? Math.min(wantedFireY, (h - 272) / h) : wantedFireY;
     const now = localNow();
@@ -138,10 +139,12 @@ export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
     node.style.setProperty('--photo-bottom', `${p.dy + p.dh}px`);
     node.classList.toggle('burning', burning);
     fire.classList.toggle('on', burning);
+    fire.classList.toggle('ember', mood === 'ember');
 
     const onFloor = (x, y) => inFloor((w / 2 + x - p.dx) / p.dw, (fireY * h + y - p.dy) / p.dh);
-    const jobs = burning ? null : crew(people.map((m) => m.id), now);
-    const seats = burning ? fireSeats(people, avatarScale, onFloor) : restSeats(people.map((m) => m.id), w / 2 - 6);
+    const round = burning || mood; // quây quanh đống lửa, thay vì mỗi người một việc
+    const jobs = round ? null : crew(people.map((m) => m.id), now);
+    const seats = round ? fireSeats(people, avatarScale, onFloor) : restSeats(people.map((m) => m.id), w / 2 - 6);
     const present = new Set(people.map((m) => m.id));
     for (const [id, man] of men) {
       if (!present.has(id)) {
@@ -153,7 +156,7 @@ export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
     stage.querySelectorAll('.bubble').forEach((b) => b.remove());
     people.forEach((m, i) => {
       const seat = seats[i];
-      const action = burning ? (said.has(m.id) ? 'toast' : 'fire') : jobs.get(m.id);
+      const action = round ? (mood === 'cheer' ? 'cheer' : said.has(m.id) ? 'toast' : 'fire') : jobs.get(m.id);
       let man = men.get(m.id);
       if (!man) {
         man = { ...caveman(m.id, seat.width), spot: m.nickname ? el('button.spot', { type: 'button' }) : el('div.spot'), shadow: el('div.shadow') };
@@ -169,7 +172,7 @@ export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
         action, width: seat.width, me: m.id === meId, flipped: seat.x < 0,
         tilt: action === 'SLEEP' ? (mix(m.id, 0, 202) % 1000 / 999 - 0.5) * 5 : 0,
       });
-      const depth = burning ? seat.depth : seat.behind ? -0.5 : seat.feetY / 100;
+      const depth = round ? seat.depth : seat.behind ? -0.5 : seat.feetY / 100;
       man.spot.style.transform = `translate(${seat.x - size.w / 2}px, ${seat.feetY - size.h}px)`;
       man.spot.style.zIndex = 200 + Math.round(depth * 100) + (depth >= 0 ? 1 : 0);
       const long = seat.width * (POSE[action] === 'lying' ? 1.7 : 1) * 1.1;
@@ -226,8 +229,8 @@ export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
   };
 }
 
-/** Cửa hang nhỏ ở thẻ hội: mở thì có lửa bên trong, đóng thì tảng đá chắn cửa. */
-export function caveMouth(open) {
+/** Cửa hang nhỏ ở thẻ hội: mở thì có lửa bên trong, đóng thì tảng đá chắn cửa; `ajar`: đá hé ra, thấy ánh lửa. */
+export function caveMouth(open, ajar = false) {
   const flame = (color, w, h, cls) => svg('path', {
     class: cls, fill: color,
     d: `M${42 - w / 2} 68C${42 - w / 2} ${68 - h * 0.45} ${42 - w * 0.15} ${68 - h * 0.75} 42 ${68 - h}C${42 + w * 0.15} ${68 - h * 0.75} ${42 + w / 2} ${68 - h * 0.45} ${42 + w / 2} 68Z`,
@@ -238,7 +241,7 @@ export function caveMouth(open) {
     svg('circle', { cx: 70.5, cy: 49, r: 2.5, fill: '#4A3D33' }),
     svg('circle', { cx: 25, cy: 21, r: 2.1, fill: '#4A3D33' }),
     svg('path', { d: 'M25 70V43.4C25 19.6 59 19.6 59 43.4V70Z', fill: '#0B0908' }),
-    ...(open
+    ...(ajar ? [svg('circle', { cx: 42, cy: 60, r: 15, fill: '#FF9F43', opacity: 0.35 }), flame('#DA291C', 11, 20, 'flick'), flame('#F2C200', 5.5, 10, 'flick slow'), svg('circle', { cx: 62, cy: 56, r: 14, fill: '#5E5650' })] : open
       ? [svg('circle', { cx: 42, cy: 60, r: 14, fill: '#FF9F43', opacity: 0.28 }), flame('#DA291C', 13.4, 25, 'flick'), flame('#F2C200', 6.7, 12.6, 'flick slow')]
       : [svg('circle', { cx: 42, cy: 56, r: 16, fill: '#5E5650' }), svg('circle', { cx: 37, cy: 50.4, r: 5.9, fill: '#fff', opacity: 0.1 })]));
 }
