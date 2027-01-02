@@ -451,7 +451,9 @@ private fun MatchBoard(m: MatchLook) {
             @Composable
             fun team(name: String) = Text(
                 name, color = Color.White, fontSize = 20.sp, lineHeight = 24.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false),
+                textAlign = TextAlign.Center,
+                // Chỉ tên đối thủ mới dài: nhường hết chỗ trống cho nó.
+                modifier = if (name == "MU") Modifier else Modifier.weight(1f, fill = false),
             )
             team(m.teams.first)
             Text(
@@ -473,7 +475,7 @@ private fun MenuItem(icon: String, text: String, color: Color = Ink, onClick: ()
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(icon, fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics {})
+        Text(icon, color = Ink, fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics {})
         Spacer(Modifier.width(12.dp))
         Text(text, color = color, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
     }
