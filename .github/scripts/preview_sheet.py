@@ -13,7 +13,7 @@ ORDER = [
     "restMorning", "restNoon", "restAfternoon", "restEvening", "restNight", "restOne", "restTwo", "restTen", "restTenNight",
     "restAlarm", "homeClosedDay", "homeClosedNight", "squareDay", "squareDayTen",
     "groupCards", "groupMenuOwner", "groupMenuMember", "groupMenuPending", "groupRename", "groupLeaveOwner", "groupDelete",
-    "homeNewcomer", "homeLoading", "homeOffline",
+    "homeNewcomer", "homeLoading", "homeOffline", "caveOffline", "homeLongName", "homeLive",
 ]
 WIDTH = 540
 

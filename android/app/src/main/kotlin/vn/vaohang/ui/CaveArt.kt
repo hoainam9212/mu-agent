@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -26,10 +27,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -72,6 +76,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 // ---- Nền hang ------------------------------------------------------------------------------
 
@@ -425,7 +430,16 @@ fun CampScene(
     // Nửa bề ngang nền đất (dp) dùng được khi lửa tắt.
     restHalfWidth: Float = RestLayout.FULL_HALF_WIDTH,
     daylight: Float = 0f,
+    /** Chạm vào ai thì hiện tên người đó một lúc. */
+    tapNames: Boolean = false,
 ) {
+    var named by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(named) {
+        if (named != null) {
+            delay(2500)
+            named = null
+        }
+    }
     val lit by animateFloatAsState(if (burning) 1f else 0f, tween(2500), label = "ground")
     val n = people.size
     // Số người chẵn thì xoay nửa bước, để không ai ngồi chắn ngay trước đống lửa.
@@ -557,8 +571,17 @@ fun CampScene(
                 Caveman(
                     seat.member.nickname, seat.member.id, width = seat.width.dp, me = seat.member.id == meId, activity = seat.activity, showName = false,
                     toasting = seat.toasting, flip = seat.flip,
-                    modifier = Modifier.offset { IntOffset(spot.x.value.dp.roundToPx(), (spot.feetY.value.dp - boxH / 2).roundToPx()) }.zIndex(seat.depth).graphicsLayer { rotationZ = seat.tilt },
+                    modifier = Modifier.offset { IntOffset(spot.x.value.dp.roundToPx(), (spot.feetY.value.dp - boxH / 2).roundToPx()) }.zIndex(seat.depth).graphicsLayer { rotationZ = seat.tilt }
+                        .clickable(enabled = tapNames, interactionSource = null, indication = null) { named = seat.member.id },
                 )
+                if (named == seat.member.id) {
+                    Text(
+                        if (seat.member.id == meId) "Bạn" else seat.member.nickname, color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.offset(seat.x.coerceIn(-110f, 110f).dp, (seat.feetY + 16f).dp).zIndex(3000f).widthIn(max = 130.dp)
+                            .clip(RoundedCornerShape(50)).background(CaveBlack.copy(alpha = 0.85f)).padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
             }
         }
         if (showFire) Campfire(burning, Modifier.size(height * 0.4f).offset(y = height * 0.1f).zIndex(0f))

@@ -7,9 +7,6 @@ const IMG = '/web/img';
 const mod = (a, n) => ((a % n) + n) % n;
 const variant = (id) => mod(id, 6);
 
-/** Mã số từ tên (hashCode của Java), để câu Zô có cùng khuôn mặt với app. */
-export const nameSeed = (name) => [...Array(name.length).keys()].reduce((h, i) => (Math.imul(h, 31) + name.charCodeAt(i)) | 0, 0);
-
 /** Một anh em. `action`: tên việc lúc lửa tắt, hoặc 'fire' (ngồi bên lửa), 'toast', 'cheer'. */
 export function caveman(id, width) {
   const img = el('img', { alt: '', draggable: false });
@@ -89,11 +86,11 @@ function fireSeats(people, avatarScale, onFloor) {
 
 /** Câu "Zô" gần nhất của mỗi người, tối đa 3 người. */
 export function recentSayings(cave) {
-  const idByName = new Map(cave.inside.map((m) => [m.nickname, m.id]));
+  const inside = new Set(cave.inside.map((m) => m.id));
   const said = new Map();
   for (const p of [...cave.pats].reverse()) {
-    const id = idByName.get(p.from);
-    if (id !== undefined && !said.has(id) && said.size < 3) said.set(id, p.text);
+    const id = p.from_id;
+    if (inside.has(id) && !said.has(id) && said.size < 3) said.set(id, p.text);
   }
   return said;
 }
@@ -102,18 +99,29 @@ export function recentSayings(cave) {
  * Cảnh hang phủ kín `node`. update({ people, meId, burning, said }) giữ lại từng nhân vật giữa các lần,
  * nên ai đổi chỗ thì trượt sang chứ không nháy.
  */
-export function caveScene({ fireY = 0.6, avatarScale = 1 } = {}) {
+export function caveScene({ fireY: wantedFireY = 0.6, avatarScale = 1 } = {}) {
   const layers = { dark: el('img', { src: `${IMG}/cave_dark.webp`, alt: '' }), day: el('img', { alt: '' }), lit: el('img', { alt: '' }) };
   const fire = campfire(132, false);
   const stage = el('div.stage', el('div.ground'), fire);
   const node = el('div.cave-scene', layers.dark, layers.day, layers.lit, el('div.fade'), el('div.torch'), el('div.edges'), stage);
   const men = new Map();
-  let state = { people: [], meId: 0, burning: false, said: new Map() };
+  let state = { people: [], meId: 0, burning: false, said: new Map(), reserve: 0 };
+  let named = 0;
+
+  /** Chạm vào ai thì hiện tên người đó một lúc (không hiện sẵn: hang đông thì tên đè nhau). */
+  function showName(spot, name) {
+    clearTimeout(named);
+    stage.querySelector('.tag')?.remove();
+    spot.append(el('span.tag', name));
+    named = setTimeout(() => stage.querySelector('.tag')?.remove(), 2500);
+  }
 
   function draw() {
     const w = node.clientWidth, h = node.clientHeight;
     if (!w || !h) return;
     const { people, meId, burning, said } = state;
+    // Màn hình thấp: nâng đống lửa lên, chừa chỗ cho bong bóng phía trước và các nút ở đáy.
+    const fireY = state.reserve ? Math.min(wantedFireY, (h - 300) / h) : wantedFireY;
     const now = localNow();
     const day = burning ? 0 : daylight(now);
     const p = placement(w, h, fireY);
@@ -148,12 +156,15 @@ export function caveScene({ fireY = 0.6, avatarScale = 1 } = {}) {
       const action = burning ? (said.has(m.id) ? 'toast' : 'fire') : jobs.get(m.id);
       let man = men.get(m.id);
       if (!man) {
-        man = { ...caveman(m.id, seat.width), spot: el('div.spot'), shadow: el('div.shadow') };
+        man = { ...caveman(m.id, seat.width), spot: m.nickname ? el('button.spot', { type: 'button' }) : el('div.spot'), shadow: el('div.shadow') };
         man.spot.append(man.node);
         stage.append(man.shadow, man.spot);
         men.set(m.id, man);
       }
-      man.node.querySelector('img').alt = m.nickname;
+      if (m.nickname) {
+        man.spot.setAttribute('aria-label', m.nickname);
+        man.spot.onclick = () => showName(man.spot, m.id === meId ? 'Bạn' : m.nickname);
+      }
       const size = man.set({
         action, width: seat.width, me: m.id === meId, flipped: seat.x < 0,
         tilt: action === 'SLEEP' ? (mix(m.id, 0, 202) % 1000 / 999 - 0.5) * 5 : 0,
@@ -178,6 +189,12 @@ export function caveScene({ fireY = 0.6, avatarScale = 1 } = {}) {
       }
     });
     separateBubbles();
+    // Câu dài trên màn thấp vẫn có thể chạm nút: kéo bong bóng lên cho đủ hở.
+    const limit = node.getBoundingClientRect().bottom - state.reserve;
+    for (const b of state.reserve ? stage.querySelectorAll('.bubble.below') : []) {
+      const over = b.firstChild.getBoundingClientRect().bottom - limit;
+      if (over > 0) b.style.top = `${parseFloat(b.style.top) - over}px`;
+    }
   }
 
   /** Bong bóng đè nhau thì đẩy ra xa: phía sau lửa đẩy lên, phía trước đẩy xuống. */
@@ -205,7 +222,7 @@ export function caveScene({ fireY = 0.6, avatarScale = 1 } = {}) {
     node,
     update(next) { state = { ...state, ...next }; draw(); },
     tick: draw, // gọi đầu mỗi phút
-    destroy() { resize.disconnect(); },
+    destroy() { resize.disconnect(); clearTimeout(named); },
   };
 }
 

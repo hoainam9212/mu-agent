@@ -31,6 +31,8 @@ interface UiActions {
     fun createGroup(name: String)
     fun joinGroup(code: String)
     fun approve(groupId: Long, userId: Long)
+    fun reject(groupId: Long, userId: Long)
+    fun changeNickname(nickname: String)
     fun renameGroup(groupId: Long, name: String)
     fun leaveGroup(groupId: Long)
     fun deleteGroup(groupId: Long)
@@ -74,6 +76,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
 
     /** Đếm lần tải, để câu trả lời cũ về sau thì bỏ. Phải khai báo trước `init`. */
     private var loads = 0
+    private var misses = 0
 
     init {
         if (prefs.token != null) refreshGroups()
@@ -155,6 +158,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
         loadGroups()
     }
 
+    override fun reject(groupId: Long, userId: Long) = launchTask {
+        api.reject(groupId, userId)
+        loadGroups()
+    }
+
+    override fun changeNickname(nickname: String) = launchTask {
+        api.updateNickname(nickname)
+        prefs.nickname = nickname
+        _state.update { it.copy(nickname = nickname) }
+        loadGroups()
+    }
+
     override fun renameGroup(groupId: Long, name: String) = launchTask {
         api.renameGroup(groupId, name)
         loadGroups()
@@ -185,17 +200,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ui
 
     override fun openCave(caveId: Long) = launchTask {
         val cave = api.cave(caveId)
-        _state.update { it.copy(screen = Screen.Cave(caveId), cave = cave) }
+        misses = 0
+        _state.update { it.copy(screen = Screen.Cave(caveId), cave = cave, offline = false) }
     }
 
     /** Tải lại màn hang định kỳ để thấy anh em mới vào và câu vỗ vai mới; lỗi mạng thì im lặng. */
     override fun refreshCaveQuietly(caveId: Long) {
         viewModelScope.launch {
             val cave = runCatching { api.cave(caveId) }.getOrElse { e ->
-                if (e is ApiException && e.gone && _state.value.screen == Screen.Cave(caveId)) backHome()
+                if (_state.value.screen != Screen.Cave(caveId)) return@launch
+                if (e is ApiException && e.gone) backHome()
+                // Hụt một lần là chuyện thường, hai lần mới báo mất kết nối.
+                else if (++misses >= 2) _state.update { it.copy(offline = true) }
                 return@launch
             }
-            _state.update { if (it.screen == Screen.Cave(caveId)) it.copy(cave = cave) else it }
+            _state.update { if (it.screen == Screen.Cave(caveId)) it.copy(cave = cave, offline = false) else it }
+            misses = 0
         }
     }
 

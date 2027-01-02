@@ -68,6 +68,8 @@ const homeActions = {
   leaveGroup: (id) => runNext(async () => { await api.leaveGroup(id); await load(); }),
   deleteGroup: (id) => runNext(async () => { await api.deleteGroup(id); await load(); }),
   approve: (groupId, userId) => run(async () => { await api.approve(groupId, userId); await load(); }),
+  reject: (groupId, userId) => runNext(async () => { await api.reject(groupId, userId); await load(); }),
+  rename: (nickname) => runNext(async () => { await api.rename(nickname); account.rename(nickname); await load(); }),
   openCave: (id) => run(() => openCave(id)),
   shareCode,
   enablePush: () => run(async () => { push = await enable(push); drawHome(); }),
@@ -145,7 +147,7 @@ async function shareCode(group) {
 async function openCave(id, first = api.cave) {
   groups ??= await api.groups();
   const cave = await first(id);
-  let latest = 0;
+  let latest = 0, misses = 0;
   const here = caveScreen({
     home: goHome,
     enter: () => run(() => change((c) => api.enter(c, 'app'))),
@@ -166,10 +168,16 @@ async function openCave(id, first = api.cave) {
   async function change(call) {
     const turn = ++latest;
     const next = await call(id);
+    misses = 0;
+    here.setOffline(false);
     if (turn === latest && screen === here) apply(next);
   }
   async function refresh() {
-    if (!busy) await change(api.cave).catch((error) => signedOut(error) || (error.gone && screen === here && backHome()));
+    if (!busy) await change(api.cave).catch((error) => {
+      if (signedOut(error) || screen !== here) return;
+      if (error.gone) backHome();
+      else if (++misses >= 2) here.setOffline(true); // hụt một lần là chuyện thường, hai lần mới báo
+    });
   }
   here.refresh = refresh;
   show(here);
@@ -210,13 +218,15 @@ const askCode = (code) => ask('Mã mời (6 ký tự)', 'Xin vào', homeActions.
 // ---- Khởi động ----
 
 const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Chỉ Safari mới thêm được vào màn hình chính theo cách này; Zalo, Messenger, Chrome… tự khai tên trong UA.
+const inSafari = /Version\/[\d.]+.*Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|GSA|Zalo|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 function start() {
   const hash = location.hash;
   const code = codeIn(hash);
   // Màn cài đặt giữ nguyên link, để mở lại bằng Safari vẫn còn mã. Bộ nhớ của Safari và của app trên màn hình chính tách nhau: đăng ký trong Safari là mất tài khoản sau khi cài.
-  if (isIos && !installed) return show(installScreen({ code, copyCode }));
+  if (isIos && !installed) return show(installScreen({ code, copyCode, inSafari }));
   if (hash) history.replaceState(null, '', '/');
   if (!account.token) {
     return show(onboardingScreen({

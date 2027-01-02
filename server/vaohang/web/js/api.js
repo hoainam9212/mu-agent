@@ -14,6 +14,7 @@ export const account = {
   /** Danh sách hội lần trước, để mở app là có cái xem ngay khi mạng chậm. */
   get groups() { try { return JSON.parse(localStorage.getItem(KEYS.groups)); } catch { return null; } },
   set groups(list) { localStorage.setItem(KEYS.groups, JSON.stringify(list)); },
+  rename(nickname) { localStorage.setItem(KEYS.nickname, nickname); },
   clear() { Object.values(KEYS).forEach((k) => localStorage.removeItem(k)); },
 };
 
@@ -28,7 +29,7 @@ const FRIENDLY = {
 };
 
 // Hội đã xoá, mình đã rời, hoặc người xin vào đã rút: không phải lỗi, chỉ cần về màn chính tải lại.
-const GONE = ['cave_not_found', 'not_member', 'group_not_found', 'not_owner', 'no_request', 'conflict'];
+const GONE = ['cave_not_found', 'not_member', 'group_not_found', 'not_owner', 'no_request', 'conflict', 'already_member'];
 
 export class ApiError extends Error {
   constructor(status, detail) {
@@ -60,6 +61,7 @@ async function call(method, path, body) {
 
 export const api = {
   createUser: (nickname) => call('POST', '/v1/users', { nickname }),
+  rename: (nickname) => call('PATCH', '/v1/me', { nickname }),
   groups: () => call('GET', '/v1/groups'),
   createGroup: (name) => call('POST', '/v1/groups', { name }),
   joinGroup: (code) => call('POST', '/v1/groups/join', { invite_code: code }),
@@ -67,6 +69,7 @@ export const api = {
   leaveGroup: (id) => call('DELETE', `/v1/groups/${id}/members/me`),
   deleteGroup: (id) => call('DELETE', `/v1/groups/${id}`),
   approve: (groupId, userId) => call('POST', `/v1/groups/${groupId}/members/${userId}/approve`),
+  reject: (groupId, userId) => call('DELETE', `/v1/groups/${groupId}/members/${userId}`),
   nextMatch: () => call('GET', '/v1/matches/next'),
   cave: (id) => call('GET', `/v1/caves/${id}`),
   enter: (id, source) => call('POST', `/v1/caves/${id}/enter`, { source }),

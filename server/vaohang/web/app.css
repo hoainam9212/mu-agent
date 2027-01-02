@@ -1,8 +1,8 @@
 /* Bảng màu và phông chép từ Theme.kt của app: đá tối, ánh lửa, đỏ – vàng MU. */
-@font-face { font-family: Body; font-weight: 400; font-display: swap; src: url(/web/fonts/be_vietnam_pro_regular.ttf); }
-@font-face { font-family: Body; font-weight: 600; font-display: swap; src: url(/web/fonts/be_vietnam_pro_semibold.ttf); }
-@font-face { font-family: Body; font-weight: 700; font-display: swap; src: url(/web/fonts/be_vietnam_pro_bold.ttf); }
-@font-face { font-family: Display; font-weight: 800; font-display: swap; src: url(/web/fonts/baloo2_extrabold.ttf); }
+@font-face { font-family: Body; font-weight: 400; font-display: swap; src: url(/web/fonts/be_vietnam_pro_regular.woff2); }
+@font-face { font-family: Body; font-weight: 600; font-display: swap; src: url(/web/fonts/be_vietnam_pro_semibold.woff2); }
+@font-face { font-family: Body; font-weight: 700; font-display: swap; src: url(/web/fonts/be_vietnam_pro_bold.woff2); }
+@font-face { font-family: Display; font-weight: 800; font-display: swap; src: url(/web/fonts/baloo2_extrabold.woff2); }
 
 :root {
   color-scheme: dark;
@@ -145,10 +145,16 @@ input[type=time] { width: auto; min-width: 112px; min-height: 44px; font-weight:
   background: radial-gradient(closest-side, rgb(42 28 18 / .9), rgb(42 28 18 / .6) 50%, transparent);
 }
 .burning .ground { opacity: 1; background: radial-gradient(closest-side, rgb(176 108 34 / .75), rgb(150 88 38 / .5) 50%, transparent); }
+button.spot { display: block; }
+.tag {
+  position: absolute; top: 100%; left: 50%; translate: -50% 2px; max-width: 130px; padding: 3px 10px; border-radius: 99px; background: rgb(11 9 8 / .85);
+  color: var(--gold); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+.lost { justify-self: center; padding: 6px 14px; border-radius: 99px; background: rgb(11 9 8 / .85); font-size: 14px; font-weight: 600; }
 .spot, .shadow { transition: transform .7s ease; }
 .shadow { z-index: 1; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / .4), rgb(0 0 0 / .2) 50%, transparent); }
 .burning .shadow { background: radial-gradient(closest-side, rgb(0 0 0 / .55), rgb(0 0 0 / .27) 50%, transparent); }
-.bubble { z-index: 400; width: 0; display: flex; justify-content: center; }
+.bubble { pointer-events: none; z-index: 400; width: 0; display: flex; justify-content: center; }
 .bubble span {
   flex: none; width: max-content; max-width: 150px; padding: 6px 10px; border-radius: 14px; background: rgb(247 241 232 / .95);
   color: var(--black); font-size: 12px; line-height: 15px; text-align: center; overflow-wrap: anywhere; position: relative;
@@ -173,13 +179,17 @@ input[type=time] { width: auto; min-width: 112px; min-height: 44px; font-weight:
 .rule i { display: block; font-size: 26px; line-height: 1.3; }
 .steps { list-style: none; display: grid; gap: 8px; }
 .steps li { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: rgb(11 9 8 / .72); font-size: 16px; font-weight: 600; }
-.steps b { color: var(--gold); font: 800 22px/1 Display, sans-serif; width: 14px; }
+.steps { counter-reset: step; }
+.steps li::before { counter-increment: step; content: counter(step); color: var(--gold); font: 800 22px/1 Display, sans-serif; width: 14px; }
+.share { display: block; width: 26px; height: 26px; fill: none; stroke: #4DA3FF; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .steps span { flex: 1; }
 .steps i { font-size: 24px; line-height: 1; }
 
 /* ---- Hội anh em ---- */
 .home { min-height: 100vh; min-height: 100dvh; max-width: 560px; margin: 0 auto; padding: calc(20px + var(--top)) 20px calc(28px + var(--bottom)); display: grid; align-content: start; gap: 16px; }
 .home .refresh { font-size: 24px; }
+.hello { text-align: left; min-height: 44px; }
+.hello small { font-size: 16px; }
 .home h1 { font-size: 30px; }
 .card { position: relative; overflow: hidden; padding: 18px; border-radius: 24px; background: linear-gradient(var(--rock-light), var(--rock)); border: 1.5px solid var(--edge); display: grid; gap: 12px; }
 .card > * { min-width: 0; }

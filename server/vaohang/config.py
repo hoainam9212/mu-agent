@@ -38,6 +38,8 @@ class Settings:
     result_poll_start_min: int = 105
     result_poll_interval_s: int = 180
     result_poll_giveup_h: int = 6
+    # Tỷ số trận đang đá: hỏi mỗi phút từ lúc bóng lăn. Chỉ với football-data (gói API-Football Free quá ít lượt). 0: tắt.
+    live_score_interval_s: int = 50
     schedule_refresh_h: int = 12
 
     light_minutes: int = 30
@@ -79,6 +81,7 @@ class Settings:
             result_poll_start_min=_int("RESULT_POLL_START_MIN", 105),
             result_poll_interval_s=_int("RESULT_POLL_INTERVAL_S", 180),
             result_poll_giveup_h=_int("RESULT_POLL_GIVEUP_H", 6),
+            live_score_interval_s=_int("LIVE_SCORE_INTERVAL_S", 50),
             schedule_refresh_h=_int("SCHEDULE_REFRESH_H", 12),
             light_minutes=_int("LIGHT_MINUTES", 30),
             reminder_minutes=_int("REMINDER_MINUTES", 30),

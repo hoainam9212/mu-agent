@@ -1,8 +1,8 @@
 // Các màn hình. Mỗi hàm trả về { node, … }; dữ liệu và hành động do app.js đưa vào.
 
 import { crew, localNow } from './activity.js';
-import { campfire, caveMouth, caveman, caveScene, confetti, nameSeed, recentSayings } from './scene.js';
-import { ask, clay, confirmAction, el, sheet } from './ui.js';
+import { campfire, caveMouth, caveman, caveScene, confetti, recentSayings } from './scene.js';
+import { ask, clay, confirmAction, el, sheet, svg } from './ui.js';
 
 const FIRE_MINUTES = 30; // LIGHT_MINUTES trên máy chủ
 const GROUP_NAME_MAX = 60; // như máy chủ
@@ -30,14 +30,17 @@ const codeBox = (code, button) => el('div.invite', el('div.grow', el('span.kicke
 // ---- iPhone mở bằng Safari thường -------------------------------------------------------------
 
 /** `code`: mã trong link mời. App cài xong không đọc được link này, nên chép sẵn để dán. */
-export function installScreen({ code, copyCode }) {
-  const step = (n, icon, text) => el('li', el('b', n), el('span', text), el('i', { 'aria-hidden': 'true' }, icon));
+export function installScreen({ code, copyCode, inSafari }) {
+  const step = (icon, text) => el('li', el('span', text), el('i', { 'aria-hidden': 'true' }, icon));
+  // Đúng hình nút Chia sẻ của iPhone: khung vuông hở nóc, mũi tên đi lên.
+  const share = svg('svg', { class: 'share', viewBox: '0 0 24 24' },
+    svg('path', { d: 'M8 9H5.5V21.5H18.5V9H16M12 15V2.5M8 6L12 2.2L16 6' }));
   const copy = clay('📋 Chép', async () => { if (await copyCode(code)) copy.firstChild.textContent = '✓ Đã chép'; }, { kind: 'stone' });
   return welcome(code && codeBox(code, copy), el('ol.steps',
-    step('1', '🧭', 'Mở trang này bằng Safari'),
-    step('2', '📤', 'Bấm Chia sẻ'),
-    step('3', '➕', 'Chọn “Thêm vào MH chính”'),
-    step('4', '🔥', 'Mở Vào Hang từ màn hình chính')));
+    !inSafari && step('🧭', 'Mở trang này bằng Safari'),
+    step(share, 'Bấm Chia sẻ'),
+    step('➕', 'Chọn “Thêm vào MH chính”'),
+    step('🔥', 'Mở Vào Hang từ màn hình chính')));
 }
 
 // ---- Đăng ký ------------------------------------------------------------------------------------
@@ -63,15 +66,21 @@ const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 function matchCard(match) {
   const kickoff = new Date(match.kickoff);
   const minutes = Math.floor((kickoff - Date.now()) / 60000);
-  const countdown = match.status === 'LIVE' || minutes < 0 ? 'Đang đá'
+  // Đếm theo ngày trên lịch: tối T5 nhìn trận sáng T7 là "còn 2 ngày", dù chưa đủ 48 giờ.
+  const midnight = (t) => new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  const days = Math.round((midnight(kickoff) - midnight(new Date())) / 864e5);
+  const live = match.status === 'LIVE' || minutes < 0;
+  const goals = match.home ? [match.mu_goals, match.opp_goals] : [match.opp_goals, match.mu_goals];
+  const between = match.status === 'LIVE' && goals.every(Number.isInteger) ? goals.join(' – ') : '–';
+  const countdown = live ? 'Đang đá'
     : minutes < 60 ? `còn ${minutes} phút`
-      : minutes < 1440 ? `còn ${Math.floor(minutes / 60)} giờ` : `còn ${Math.floor(minutes / 1440)} ngày`;
+      : minutes < 1440 ? `còn ${Math.floor(minutes / 60)} giờ` : `còn ${days} ngày`;
   const two = (n) => String(n).padStart(2, '0');
   const when = `${WEEKDAYS[kickoff.getDay()]} ${kickoff.getDate()}/${kickoff.getMonth() + 1} · ${two(kickoff.getHours())}:${two(kickoff.getMinutes())}`;
   return el('section.card.match',
     el('div.ball', { 'aria-hidden': 'true' }, '⚽'),
-    el('div.row', el('span.kicker', 'TRẬN TỚI'), el('span.pill', countdown)),
-    el('h2', match.home ? `MU  –  ${match.opponent}` : `${match.opponent}  –  MU`),
+    el('div.row', !live && el('span.kicker', 'TRẬN TỚI'), el('span.pill', countdown)),
+    el('h2', match.home ? `MU  ${between}  ${match.opponent}` : `${match.opponent}  ${between}  MU`),
     el('p', [match.competition, when].filter(Boolean).join(' · ') + (kickoff.getHours() < 6 ? '  🌙' : '')));
 }
 
@@ -118,7 +127,7 @@ function groupCard(group, meId, actions) {
   const open = group.cave?.status === 'OPEN';
   const pending = group.status === 'pending';
   const head = el('div.row', caveMouth(open), el('div.grow',
-    el('h2', group.name), el('p', pending ? '⏳ Chờ duyệt' : `👥 ${group.members.length}`)),
+    el('h2', group.name), el('p', pending ? '⏳ Chờ duyệt' : `👥 ${group.members.length}${open ? '' : '  ·  MU thua → 🔥'}`)),
   el('button.text.more', { type: 'button', 'aria-label': `Tuỳ chọn hội ${group.name}`, onclick: () => groupMenu(group, actions) }, '⋯'));
   if (pending) return el('section.card.group', head);
   // Hang đóng: mỗi người một việc theo giờ trên máy, chỉ để trang trí.
@@ -128,7 +137,9 @@ function groupCard(group, meId, actions) {
     open && clay('🔥  Vào hang', () => actions.openCave(group.cave.id), { pulse: true }),
     group.invite_code && codeBox(group.invite_code, clay('📤 Gửi', () => actions.shareCode(group), { kind: 'stone' })),
     (group.pending || []).map((p) => el('div.row', person(p.id, 36, { action: 'SIT' }),
-      el('span.grow.name', `${p.nickname} 🙋`), clay('✓ Duyệt', () => actions.approve(group.id, p.id)))));
+      el('span.grow.name', `${p.nickname} 🙋`),
+      el('button.text.reject', { type: 'button', 'aria-label': `Từ chối ${p.nickname}`, onclick: () => confirmAction(
+        `Từ chối ${p.nickname}?`, null, 'Từ chối', () => actions.reject(group.id, p.id)) }, '✕'), clay('✓ Duyệt', () => actions.approve(group.id, p.id)))));
 }
 
 export function homeScreen(actions) {
@@ -144,7 +155,9 @@ export function homeScreen(actions) {
     const newcomer = groups?.length === 0;
     const news = [match && matchCard(match), push && !push.on && pushCard(push, actions)].filter(Boolean);
     node.replaceChildren(
-      el('header.row', el('div.grow', el('span.kicker.gold', 'VÀO HANG'), el('h1', `Chào ${nickname || 'anh em'} 👋`)),
+      el('header.row', el('div.grow', el('span.kicker.gold', 'VÀO HANG'), el('button.hello', {
+        type: 'button', title: 'Đổi biệt danh', onclick: () => ask('Biệt danh trong hang', 'Lưu', actions.rename, { value: nickname || '' }),
+      }, el('h1', `Chào ${nickname || 'anh em'} 👋`, el('small', { 'aria-hidden': 'true' }, ' ✏️')))),
         el('button.text.refresh', { type: 'button', 'aria-label': 'Tải lại', onclick: actions.refresh }, '↻')),
       ...(offline ? [el('section.card.offline.row', el('h2.grow', '📡 Mất kết nối'), clay('Thử lại', actions.refresh, { kind: 'stone' }))] : []),
       ...(newcomer ? [] : news),
@@ -166,11 +179,12 @@ export function caveScreen(actions) {
   const scene = caveScene({ fireY: 0.6 });
   const title = el('button.text.back', { type: 'button', onclick: actions.home });
   const score = el('div.score');
+  const lost = el('div.lost', { hidden: true, role: 'status' }, '📡 Mất kết nối');
   const clock = el('b');
   const bar = el('i');
   const timer = el('div.timer', el('div.row.between', el('span', { 'aria-hidden': 'true' }, '🔥'), clock), el('div.bar', bar));
   const panel = el('div.panel');
-  const node = el('main.screen.cave', scene.node, el('div.top', title, score, timer), panel);
+  const node = el('main.screen.cave', scene.node, el('div.top', title, score, timer, lost), panel);
   let cave = null, expired = null, shown = '';
 
   function countdown() {
@@ -190,13 +204,14 @@ export function caveScreen(actions) {
   function openChoices() {
     sheet((close) => [
       ...cave.choices.map((c) => el('button.line', { type: 'button', onclick: () => { close(); actions.pat(c.id); } }, el('i', '🍺'), el('span', c.text))),
-      ...[...cave.pats].reverse().map((p) => el('div.pat', person(nameSeed(p.from), 34, { action: 'SIT' }),
+      ...[...cave.pats].reverse().map((p) => el('div.pat', person(p.from_id, 34, { action: 'SIT' }),
         el('div', el('b', p.from), el('p', `“${p.text}”`)))),
     ]);
   }
 
   return {
     node,
+    setOffline(off) { lost.hidden = !off; },
     get cave() { return cave; },
     update(next, groupName, meId) {
       cave = next;
@@ -216,6 +231,7 @@ export function caveScreen(actions) {
           : burning ? [clay('🍺  Zô!', openChoices, { pulse: !cave.pats.length }),
             el('div.pair', clay('📣  Rủ anh em', actions.invite, { kind: 'stone' }), out())]
             : [out()]));
+      scene.update({ reserve: panel.offsetHeight });
     },
     tick: scene.tick,
     destroy() {

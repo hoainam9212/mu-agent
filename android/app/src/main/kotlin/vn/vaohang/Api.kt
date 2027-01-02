@@ -40,7 +40,11 @@ data class GroupDto(
 
 @Serializable data class Lights(val on: Boolean, val until: String? = null, @SerialName("fixture_id") val fixtureId: Long? = null)
 
-@Serializable data class PatDto(val from: String, val text: String, val at: String)
+@Serializable data class PatDto(
+    val from: String, val text: String, val at: String,
+    /** null: máy chủ cũ chưa gửi. */
+    @SerialName("from_id") val fromId: Long? = null,
+)
 
 @Serializable data class Choice(val id: Long, val text: String)
 
@@ -65,12 +69,14 @@ data class MatchDto(
     val competition: String,
     val home: Boolean,
     val status: String,
+    @SerialName("mu_goals") val muGoals: Int? = null,
+    @SerialName("opp_goals") val oppGoals: Int? = null,
 )
 
 class ApiException(val code: Int, val detail: String) : Exception(detail) {
     /** Hội đã xoá, mình đã rời, hoặc người xin vào đã rút: không phải lỗi, chỉ cần về màn chính tải lại. */
     val gone: Boolean
-        get() = detail in setOf("cave_not_found", "not_member", "group_not_found", "not_owner", "no_request", "conflict")
+        get() = detail in setOf("cave_not_found", "not_member", "group_not_found", "not_owner", "no_request", "conflict", "already_member")
 
     /** Lời giải thích cho người dùng. */
     val friendly: String
@@ -140,6 +146,14 @@ class Api(private val baseUrl: String, private val prefs: Prefs) {
     suspend fun joinGroup(code: String): Boolean {
         val answer = call("POST", "/v1/groups/join", buildJsonObject { put("invite_code", code.trim().uppercase()) })
         return (json.parseToJsonElement(answer) as JsonObject)["status"]?.jsonPrimitive?.content == "pending"
+    }
+
+    suspend fun reject(groupId: Long, userId: Long) {
+        call("DELETE", "/v1/groups/$groupId/members/$userId")
+    }
+
+    suspend fun updateNickname(nickname: String) {
+        call("PATCH", "/v1/me", buildJsonObject { put("nickname", nickname) })
     }
 
     suspend fun renameGroup(groupId: Long, name: String) {

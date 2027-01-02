@@ -136,3 +136,25 @@ def test_database_url_from_supabase_uses_psycopg():
 
 def test_health_on_path_cloud_run_does_not_reserve(client):
     assert client.get("/health").json()["ok"] is True
+
+
+def test_live_score_from_football_data(container, provider, clock, client):
+    provider.name = "football_data"
+    a = Api(client, "A")
+    a.post("/v1/groups", json={"name": "Hội"})
+    kickoff = START + timedelta(minutes=10)
+    provider.fixtures["r1"] = info(kickoff=kickoff)
+    tick(container)
+    assert provider.fixture_calls == 0  # chưa đá thì chưa hỏi
+    clock.set(kickoff + timedelta(minutes=1))
+    provider.fixtures["r1"] = info(kickoff=kickoff, status="LIVE", mu=0, opp=1)
+    tick(container)
+    tick(container)
+    assert provider.fixture_calls == 1
+    m = client.get("/v1/matches/next").json()
+    assert (m["status"], m["mu_goals"], m["opp_goals"]) == ("LIVE", 0, 1)
+    assert a.get("/v1/groups").json()[0]["cave"] is None  # đang thua chưa phải là thua
+    clock.advance(minutes=1)
+    provider.fixtures["r1"] = info(kickoff=kickoff, status="LIVE", mu=1, opp=1)
+    tick(container)
+    assert client.get("/v1/matches/next").json()["mu_goals"] == 1

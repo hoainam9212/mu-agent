@@ -17,7 +17,7 @@ FILES = [p for p in WEB.rglob("*") if p.is_file()]
     ("/web/js/app.js", "text/javascript", "no-cache"),
     ("/web/app.css", "text/css", "no-cache"),
     ("/web/img/cave_lit.webp", "image/webp", "max-age"),
-    ("/web/fonts/baloo2_extrabold.ttf", "font/ttf", "max-age"),
+    ("/web/fonts/baloo2_extrabold.woff2", "font/woff2", "max-age"),
 ])
 def test_served_with_the_right_headers(client, path, type_, cache):
     r = client.get(path)
@@ -56,3 +56,9 @@ def test_no_outside_network_and_no_html_strings():
         urls = set(re.findall(r"https?://[^\s'\"`)]+", text)) - {"http://www.w3.org/2000/svg"}
         assert not urls, (p.name, urls)
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(", text), p.name
+
+
+def test_code_is_compressed_but_images_are_not(client):
+    assert client.get("/web/js/app.js").headers.get("content-encoding") == "gzip"
+    assert client.get("/web/app.css").headers.get("content-encoding") == "gzip"
+    assert "content-encoding" not in client.get("/web/img/cave_lit.webp").headers

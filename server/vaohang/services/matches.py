@@ -138,17 +138,20 @@ class MatchService:
             return
         now = self.clock.now()
         s = self.settings
+        live = s.live_score_interval_s > 0 and self.provider.name == "football_data"
+        start_min = 0 if live else s.result_poll_start_min
+        interval = s.live_score_interval_s if live else s.result_poll_interval_s
         due = db.scalars(
             select(Fixture).where(
                 Fixture.provider == self.provider.name,
                 Fixture.processed_at.is_(None),
                 Fixture.status.in_(("SCHEDULED", "LIVE")),
-                Fixture.kickoff <= now - timedelta(minutes=s.result_poll_start_min),
+                Fixture.kickoff <= now - timedelta(minutes=start_min),
                 Fixture.kickoff >= now - timedelta(hours=s.result_poll_giveup_h),
             )
         )
         for fixture in list(due):
-            if fixture.last_polled_at and now - fixture.last_polled_at < timedelta(seconds=s.result_poll_interval_s):
+            if fixture.last_polled_at and now - fixture.last_polled_at < timedelta(seconds=interval):
                 continue
             fixture.last_polled_at = now
             db.commit()

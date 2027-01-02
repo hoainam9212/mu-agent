@@ -268,3 +268,42 @@ def test_invite_reaching_nobody_can_be_sent_again(client):
     b.post("/v1/presence", json={"fixture_id": fixture, "state": "awake"})
     assert a.post(f"/v1/caves/{cid}/invite").json() == {"recipients": 1}
     assert a.post(f"/v1/caves/{cid}/invite").json()["detail"] == "already_invited"
+
+
+def test_owner_rejects_only_people_still_waiting(client):
+    a, b, c, stranger = (Api(client, n) for n in "ABCD")
+    g = make_group(a, c)
+    join(b, g)
+    path = f"/v1/groups/{g['id']}/members"
+    for u in (b, c, stranger):
+        assert u.delete(f"{path}/{b.id}").json()["detail"] == "not_owner"
+    assert a.delete(f"{path}/{b.id}").json() == a.delete(f"{path}/{b.id}").json() == {"ok": True}
+    assert groups(b) == [] and groups(a)[0]["pending"] == []
+    for member in (c, a):
+        r = a.delete(f"{path}/{member.id}")
+        assert (r.status_code, r.json()["detail"]) == (409, "already_member")
+    assert len(groups(a)[0]["members"]) == 2
+    assert join(b, g).json()["status"] == "pending"
+
+
+def test_score_is_shown_at_the_door_but_not_the_words(client):
+    a, b = Api(client, "A"), Api(client, "A")  # trùng biệt danh
+    make_group(a, b)
+    result(client, 0, 1)
+    cid = cave_id(a)
+    a.post(f"/v1/caves/{cid}/enter")
+    a.post(f"/v1/caves/{cid}/pats", json={"line_id": a.get(f"/v1/caves/{cid}").json()["choices"][0]["id"]})
+    outside = b.get(f"/v1/caves/{cid}").json()
+    assert outside["score"] and outside["pats"] == outside["choices"] == []
+    assert a.get(f"/v1/caves/{cid}").json()["pats"][0]["from_id"] == a.id
+
+
+def test_change_nickname(client):
+    a = Api(client, "A")
+    make_group(a)
+    assert a.patch("/v1/me", json={"nickname": "  Van der Nam "}).status_code == 200
+    assert groups(a)[0]["members"][0]["nickname"] == "Van der Nam"
+    for bad in ("", "   ", "x" * 41):
+        assert a.patch("/v1/me", json={"nickname": bad}).status_code == 422
+    assert a.patch("/v1/me", json={"fcm_token": "moi"}).status_code == 200
+    assert a.get("/v1/me").json()["nickname"] == "Van der Nam"

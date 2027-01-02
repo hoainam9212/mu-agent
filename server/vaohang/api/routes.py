@@ -67,15 +67,18 @@ def _run(fn, *args, **kwargs):
 # ---- Người dùng ---------------------------------------------------------------------------
 
 
+Nickname = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+
+
 class NewUser(BaseModel):
-    nickname: str = Field(min_length=1, max_length=40)
+    nickname: Nickname
     fcm_token: str | None = None
 
 
 @router.post("/users")
 def create_user(body: NewUser, db: Session = Depends(get_db), c=Depends(get_container)):
     token = secrets.token_urlsafe(32)
-    user = User(nickname=body.nickname.strip(), token_hash=_hash(token), fcm_token=body.fcm_token,
+    user = User(nickname=body.nickname, token_hash=_hash(token), fcm_token=body.fcm_token,
                 created_at=c.clock.now())
     db.add(user)
     db.commit()
@@ -83,14 +86,14 @@ def create_user(body: NewUser, db: Session = Depends(get_db), c=Depends(get_cont
 
 
 class UpdateMe(BaseModel):
-    nickname: str | None = Field(default=None, min_length=1, max_length=40)
+    nickname: Nickname | None = None
     fcm_token: str | None = None
 
 
 @router.patch("/me")
 def update_me(body: UpdateMe, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if body.nickname is not None:
-        user.nickname = body.nickname.strip()
+        user.nickname = body.nickname
     if body.fcm_token is not None:
         user.fcm_token = body.fcm_token
     db.add(user)
@@ -146,6 +149,12 @@ def leave_group(group_id: int, user: User = Depends(current_user), db: Session =
     return {"ok": True}
 
 
+@router.delete("/groups/{group_id}/members/{user_id}")
+def reject_member(group_id: int, user_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _run(group_service.reject, db, user, group_id, user_id)
+    return {"ok": True}
+
+
 @router.patch("/groups/{group_id}")
 def rename_group(group_id: int, body: GroupName, user: User = Depends(current_user), db: Session = Depends(get_db)):
     group = _run(group_service.rename_group, db, user, group_id, body.name)
@@ -170,6 +179,8 @@ def _fixture_json(f: Fixture) -> dict:
         "home": f.home,
         "status": f.status,
         "score": f.score_text,
+        "mu_goals": f.mu_goals,
+        "opp_goals": f.opp_goals,
         "result": f.result,
     }
 

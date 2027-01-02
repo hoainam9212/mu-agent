@@ -36,6 +36,8 @@ class ScreensPreviewTest {
         override fun createGroup(name: String) {}
         override fun joinGroup(code: String) {}
         override fun approve(groupId: Long, userId: Long) {}
+        override fun reject(groupId: Long, userId: Long) {}
+        override fun changeNickname(nickname: String) {}
         override fun renameGroup(groupId: Long, name: String) {}
         override fun leaveGroup(groupId: Long) {}
         override fun deleteGroup(groupId: Long) {}
@@ -197,6 +199,16 @@ class ScreensPreviewTest {
     @Test fun homeNewcomer() = shot { HomeScreen(UiState(Screen.Home, nickname = "Nam", meId = 1, nextMatch = soon), NoActions) }
 
     @Test fun homeLoading() = shot { HomeScreen(UiState(Screen.Home, nickname = "Nam", meId = 1, loaded = false, busy = true), NoActions) }
+
+    @Test fun caveOffline() = shot { CaveScreen(cave(fireOn = true), "Hội Tối Cổ Tokyo", 1, NoActions, offline = true) }
+
+    @Test fun homeLive() = shot("21:45") {
+        val live = MatchDto(3, FIXED.toInstant().toString(), "Brighton Hove", "Premier League", home = false, status = "LIVE", muGoals = 1, oppGoals = 2)
+        val groups = listOf(GroupDto(1, "Hội Tối Cổ Tokyo", "approved", isOwner = true, members = crew, inviteCode = "QXGEGT", pending = listOf(Member(6, "Phong"))))
+        HomeScreen(UiState(Screen.Home, groups = groups, nickname = "Nam", meId = 1, nextMatch = live), NoActions)
+    }
+
+    @Test fun homeLongName() = shot { HomeScreen(UiState(Screen.Home, nickname = "Van der Nam Tối Cổ", meId = 1), NoActions) }
 
     @Test fun homeOffline() = shot {
         val groups = listOf(GroupDto(1, "Hội Tối Cổ Tokyo", "approved", isOwner = false, members = crew))

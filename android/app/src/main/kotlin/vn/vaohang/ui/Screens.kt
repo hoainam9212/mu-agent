@@ -109,6 +109,7 @@ import vn.vaohang.core.LightsOut
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -135,7 +136,7 @@ fun App(vm: AppViewModel) {
             is Screen.Cave -> {
                 val cave = state.cave
                 if (cave != null) {
-                    CaveScreen(cave, state.groups.firstOrNull { it.id == cave.groupId }?.name, state.meId, vm)
+                    CaveScreen(cave, state.groups.firstOrNull { it.id == cave.groupId }?.name, state.meId, vm, offline = state.offline)
                 } else {
                     CaveBackdrop(fireOn = false) {}
                 }
@@ -401,11 +402,16 @@ private fun NextMatchCard(m: MatchDto) {
     val now = rememberNow()
     val local = kickoff.atZone(now.zone)
     val left = Duration.between(now.toInstant(), kickoff)
+    val live = m.status == "LIVE" || left.isNegative
+    val between = if (m.status == "LIVE" && m.muGoals != null && m.oppGoals != null) {
+        if (m.home) "${m.muGoals} – ${m.oppGoals}" else "${m.oppGoals} – ${m.muGoals}"
+    } else "–"
     val countdown = when {
-        m.status == "LIVE" || left.isNegative -> "Đang đá"
+        live -> "Đang đá"
         left.toHours() < 1 -> "còn ${left.toMinutes()} phút"
         left.toHours() < 24 -> "còn ${left.toHours()} giờ"
-        else -> "còn ${left.toDays()} ngày"
+        // Đếm theo ngày trên lịch: tối T5 nhìn trận sáng T7 là "còn 2 ngày", dù chưa đủ 48 giờ.
+        else -> "còn ${ChronoUnit.DAYS.between(now.toLocalDate(), local.toLocalDate())} ngày"
     }
     Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
@@ -415,16 +421,18 @@ private fun NextMatchCard(m: MatchDto) {
         Text("⚽", fontSize = 96.sp, modifier = Modifier.align(Alignment.CenterEnd).offset(x = 36.dp).alpha(0.10f))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Kicker("TRẬN TỚI", Color.White.copy(alpha = 0.8f))
-                Spacer(Modifier.width(10.dp))
+                if (!live) {
+                    Kicker("TRẬN TỚI", Color.White.copy(alpha = 0.8f))
+                    Spacer(Modifier.width(10.dp))
+                }
                 Text(
                     countdown, color = CaveBlack, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Gold).padding(horizontal = 10.dp, vertical = 3.dp),
                 )
             }
             Text(
-                if (m.home) "MU  –  ${m.opponent}" else "${m.opponent}  –  MU",
-                color = Color.White, fontSize = 28.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
+                if (m.home) "MU  $between  ${m.opponent}" else "${m.opponent}  $between  MU",
+                color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
             )
             Text(
                 "${m.competition} · ${Weekdays[local.dayOfWeek.value - 1]} ${local.dayOfMonth}/${local.monthValue} · " +
@@ -484,7 +492,7 @@ private fun GroupTaskDialog(group: GroupDto, task: GroupTask, actions: UiActions
 }
 
 @Composable
-private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions, menuEnabled: Boolean, onMenu: () -> Unit) {
+private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions, menuEnabled: Boolean, onMenu: () -> Unit, onReject: (Member) -> Unit) {
     val context = LocalContext.current
     val cave = group.cave
     val open = cave != null && cave.status == "OPEN"
@@ -505,7 +513,7 @@ private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions, menuEnabl
             Column(Modifier.weight(1f)) {
                 Text(group.name, color = Ink, fontSize = 22.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold)
                 if (group.status == "pending") Text("⏳ Chờ duyệt", color = Mute, fontSize = 14.sp)
-                else Text("👥 ${group.members.size}", color = Mute, fontSize = 14.sp)
+                else Text("👥 ${group.members.size}" + if (open) "" else "  ·  MU thua → 🔥", color = Mute, fontSize = 14.sp)
             }
             TextButton(
                 onClick = onMenu, enabled = menuEnabled, contentPadding = PaddingValues(0.dp),
@@ -546,6 +554,9 @@ private fun GroupCard(group: GroupDto, meId: Long, actions: UiActions, menuEnabl
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Caveman(p.nickname, p.id, width = 36.dp, showName = false)
                 Text("${p.nickname} 🙋", color = Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onReject(p) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(48.dp)) {
+                    Text("✕", color = Mute, fontSize = 18.sp, modifier = Modifier.clearAndSetSemantics { contentDescription = "Từ chối ${p.nickname}" })
+                }
                 FireButton("✓ Duyệt", onClick = { actions.approve(group.id, p.id) })
             }
         }
@@ -580,6 +591,8 @@ fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: P
     var joining by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(menuOf) }
     var asking by remember { mutableStateOf(task) }
+    var rejecting by remember { mutableStateOf<Pair<Long, Member>?>(null) }
+    var renaming by remember { mutableStateOf(false) }
     BackHandler(enabled = menu != null) { menu = null }
     // Tự tải lại khi app đang hiện, để thấy người xin vào, người được duyệt, hang vừa mở.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -603,7 +616,8 @@ fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: P
                 Column(Modifier.weight(1f)) {
                     Kicker("VÀO HANG")
                     Text(
-                        "Chào ${state.nickname ?: "anh em"} 👋", color = Ink, fontSize = 30.sp, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
+                        "Chào ${state.nickname ?: "anh em"} 👋 ✏️", color = Ink, fontSize = 28.sp, lineHeight = 36.sp,
+                        modifier = Modifier.clickable(onClickLabel = "Đổi biệt danh") { renaming = true }, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold,
                     )
                 }
                 TextButton(onClick = actions::refreshGroups) { Text("↻", color = Mute, fontSize = 24.sp) }
@@ -629,7 +643,7 @@ fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: P
             state.nextMatch?.let { m -> item { NextMatchCard(m) } }
         } else {
             item { SectionTitle("Hội anh em") }
-            items(state.groups, key = { it.id }) { GroupCard(it, state.meId, actions, menuEnabled = !state.busy) { menu = it.id } }
+            items(state.groups, key = { it.id }) { GroupCard(it, state.meId, actions, menuEnabled = !state.busy, onMenu = { menu = it.id }, onReject = { p -> rejecting = it.id to p }) }
         }
     }
     // Tìm lại theo id: hội vừa biến mất khỏi danh sách thì menu cũng tự đóng.
@@ -638,6 +652,14 @@ fun HomeScreen(state: UiState, actions: UiActions, menuOf: Long? = null, task: P
     }
     asking?.let { (id, what) ->
         state.groups.firstOrNull { it.id == id }?.let { GroupTaskDialog(it, what, actions, onClose = { asking = null }) }
+    }
+    rejecting?.let { (groupId, who) ->
+        ConfirmDialog("Từ chối ${who.nickname}?", null, "Từ chối", onDismiss = { rejecting = null }) {
+            actions.reject(groupId, who.id); rejecting = null
+        }
+    }
+    if (renaming) TextDialog("Biệt danh trong hang", "Lưu", initial = state.nickname.orEmpty(), onDismiss = { renaming = false }) {
+        actions.changeNickname(it); renaming = false
     }
     if (creating) TextDialog("Đặt tên hội", "Tạo hội", max = GROUP_NAME_MAX, onDismiss = { creating = false }) { actions.createGroup(it); creating = false }
     if (joining) TextDialog("Mã mời (6 ký tự)", "Xin vào", code = true, onDismiss = { joining = false }) {
@@ -685,9 +707,9 @@ private fun FireTimer(until: String?, onExpired: () -> Unit) {
 }
 
 @Composable
-private fun PatBubble(from: String, text: String) {
+private fun PatBubble(from: String, fromId: Long?, text: String) {
     Row(verticalAlignment = Alignment.Top) {
-        Caveman(from, from.hashCode().toLong(), width = 34.dp, showName = false)
+        Caveman(from, fromId ?: from.hashCode().toLong(), width = 34.dp, showName = false)
         Column(
             Modifier.clip(RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp))
                 .background(RockLight).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -741,7 +763,8 @@ private fun recentSayings(cave: CaveView): Map<Long, String> {
     val idByName = cave.inside.associate { it.nickname to it.id }
     val latest = LinkedHashMap<Long, String>()
     cave.pats.asReversed().forEach { p ->
-        val id = idByName[p.from] ?: return@forEach
+        val id = p.fromId ?: idByName[p.from] ?: return@forEach
+        if (cave.inside.none { it.id == id }) return@forEach
         if (id !in latest && latest.size < 3) latest[id] = p.text
     }
     return latest
@@ -752,7 +775,7 @@ private fun ChoiceSheet(cave: CaveView, onPick: (Long) -> Unit, onClose: () -> U
     cave.choices.forEach { c -> PatChoice(c.text) { onPick(c.id) } }
     if (cave.pats.isNotEmpty()) {
         Spacer(Modifier.height(4.dp))
-        cave.pats.asReversed().forEach { PatBubble(it.from, it.text) }
+        cave.pats.asReversed().forEach { PatBubble(it.from, it.fromId, it.text) }
     }
 }
 
@@ -803,6 +826,7 @@ private fun SquareSheet(people: List<Member>, burning: Boolean, now: LocalDateTi
 @Composable
 fun CaveScreen(
     cave: CaveView, groupName: String?, meId: Long, actions: UiActions, showSquare: Boolean = false, alarmPreview: String? = null,
+    offline: Boolean = false,
 ) {
     val context = LocalContext.current
     // Không chụp màn hình, không chuyển tiếp ra ngoài.
@@ -838,7 +862,7 @@ fun CaveScreen(
             val floor = remember(maxWidth, maxHeight) { caveFloorTest(maxWidth.value, maxHeight.value, FIRE_Y) }
             CampScene(
                 cave.inside, meId, burning, said = if (burning) recentSayings(cave) else emptyMap(),
-                height = SceneHeight, onFloor = floor,
+                height = SceneHeight, onFloor = floor, tapNames = true,
                 resting = if (burning) emptyMap() else ActivityRules.crew(cave.inside.map { it.id }, now),
                 restHalfWidth = maxWidth.value / 2 - 6f, daylight = daylight,
                 modifier = Modifier.align(Alignment.TopCenter)
@@ -860,6 +884,13 @@ fun CaveScreen(
                     cave.score?.let { ScoreBoard(it) }
                 }
                 if (burning) FireTimer(cave.lights.until, onExpired = { actions.refreshCaveQuietly(cave.id) })
+                if (offline) {
+                    Text(
+                        "📡 Mất kết nối", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(50))
+                            .background(CaveBlack.copy(alpha = 0.85f)).padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
             }
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(20.dp),

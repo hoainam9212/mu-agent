@@ -7,13 +7,14 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.staticfiles import StaticFiles
 
 WEB = Path(__file__).parent / "web"
 
 # Không dựa vào bảng loại file của máy: image Docker gọn thiếu webp, Windows hay sai .js.
 for _ext, _type in {
-    ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".ttf": "font/ttf",
+    ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2",
     ".webmanifest": "application/manifest+json",
 }.items():
     mimetypes.add_type(_type, _ext)
@@ -28,10 +29,16 @@ _FRESH, _KEEP = "no-cache", "public, max-age=604800"
 
 
 class _Static(StaticFiles):
+    async def __call__(self, scope, receive, send):
+        serve = super().__call__
+        if scope["path"].endswith((".js", ".css")):  # ảnh và phông đã nén sẵn
+            serve = GZipMiddleware(serve, minimum_size=1024)
+        await serve(scope, receive, send)
+
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
         response.headers.update(_SAFE)
-        response.headers["Cache-Control"] = _KEEP if path.endswith((".webp", ".png", ".ttf")) else _FRESH
+        response.headers["Cache-Control"] = _KEEP if path.endswith((".webp", ".png", ".woff2")) else _FRESH
         return response
 
 

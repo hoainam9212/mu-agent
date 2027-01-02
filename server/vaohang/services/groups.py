@@ -73,6 +73,20 @@ def approve(db: Session, owner: User, group_id: int, user_id: int) -> None:
         db.commit()
 
 
+def reject(db: Session, owner: User, group_id: int, user_id: int) -> None:
+    """Từ chối người đang chờ. Không dùng để mời người đã ở trong hội ra."""
+    group = _lock(db, group_id)
+    if group is None or group.owner_id != owner.id:
+        raise CaveError("not_owner", 403)
+    member = db.scalar(select(GroupMember).where(GroupMember.group_id == group_id, GroupMember.user_id == user_id))
+    if member is None:
+        return  # đã từ chối rồi, hoặc họ tự rút
+    if member.status != "pending":
+        raise CaveError("already_member", 409)
+    db.delete(member)
+    db.commit()
+
+
 def _lock(db: Session, group_id: int) -> Group | None:
     """Đọc lại hội và giữ khoá tới khi commit: hai người cùng rời thì lần lượt từng người."""
     return db.scalar(

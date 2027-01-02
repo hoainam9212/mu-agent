@@ -315,13 +315,14 @@ class CaveService:
             "pats": [],
             "choices": [],
         }
+        if window:
+            data["score"] = db.get(Fixture, window.fixture_id).score_text
         if window and me_inside:
-            fixture = db.get(Fixture, window.fixture_id)
-            data["score"] = fixture.score_text
             pats = db.scalars(select(Pat).where(Pat.window_id == window.id).order_by(Pat.sent_at))
             data["pats"] = [
                 {
                     "from": db.get(User, p.from_user_id).nickname,
+                    "from_id": p.from_user_id,
                     "text": db.get(PatLine, p.line_id).text,
                     "at": p.sent_at.isoformat() + "Z",
                 }
